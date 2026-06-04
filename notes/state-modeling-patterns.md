@@ -1,0 +1,152 @@
+# state-modeling-patterns.md — SEED (refined in Phase G)
+
+> **Status:** early seed, captured 2026-06-01. Phase G turns this into the project's
+> decision-tree reference: `useState` vs `useReducer` vs manual machine vs XState — criteria,
+> not rules. This seed records two framings worth keeping before they fade.
+>
+> Related: `claim-model.md` (the domain), `xstate-when-not-to.md` (the negative space).
+
+---
+
+## Two questions, two mechanisms — don't conflate them
+
+Most "state" confusion comes from mashing two different questions into one blob of code:
+
+| Question | Mechanism | In this project |
+|---|---|---|
+| **"What can happen next?"** | **state machine** — transitions between discrete states, with strict rules about which are legal | `claim.machine.ts` / the Phase C transition table |
+| **"Given the situation *right now*, what should be true?"** | **derived rules** ("rules engine") — evaluate the current snapshot → decisions (visible / required / readonly / enabled) | how the claim detail UI renders from the current state |
+
+- A state machine is about **sequence**: given state X, what events/states are reachable. It
+  is finite, ordered, and says nothing about the UI.
+- A derived-rules layer is about **the current snapshot**: it ignores how you got here and
+  just maps `(status, sub-states, field values, actor) → presentation/validation decisions`.
+
+The machine **feeds into** the rules layer as *one input among several*. Example from our
+domain: whether the **Approve** button is *enabled* depends on the machine (`APPROVE` legal
+from `under_review`) **and** on things the machine doesn't track (`fraud_check ≠ flagged`,
+actor permission, `amount` within limit). "Can I transition?" is the machine's job; "what
+does the screen look like and which fields are editable?" is the rules layer's job.
+
+### Where they blur (and that's fine)
+
+A machine with many guards starts to *resemble* a rules engine; a rules engine may *contain*
+a small machine. The point isn't a hard wall — it's to know which question you're answering
+so the logic lands in the right place instead of being re-derived ad hoc at every call site.
+
+---
+
+## A third axis: authorization
+
+Beyond "what can happen" and "what should be true", there's **"who/what may cause it"**. In
+this project that's the guards layer (`claim.guards.ts`) — see the roles-vs-permissions (ABAC)
+open decision in `claim-model.md §4`. Conceptually it's an input to *both* the machine (is the
+transition allowed for this actor?) and the rules layer (is this field editable for this
+actor?).
+
+So the full stack of "state logic" for a claim:
+
+```
+transitions   — what can happen next?            (machine)
+authorization — who/what may make it happen?     (guards / permissions)
+derived rules — what should be true right now?   (snapshot -> visible/required/readonly)
+binding       — wire the above to components      (the only React-specific part)
+```
+
+This refines the plan's "Types vs Runtime" pair into a clearer layering: types kill impossible
+*shapes*; the machine governs *order*; guards govern *authority*; derived rules govern
+*presentation*. Different concerns, separately testable.
+
+---
+
+## Decision tree (to flesh out in Phase G)
+
+Rough escalation ladder — each step is justified only by pain the previous one couldn't hold:
+
+1. **`useState`** — a few independent, unrelated flags. No transition rules worth naming.
+2. **`useReducer` + typed events** — several values that change together; you want one event
+   to describe one thing happening. (Phase B.)
+3. **Manual transition table** — illegal transitions must be *blocked*, not just discouraged;
+   transition rules deserve to be inspectable in one place. (Phase C.)
+4. **XState** — parallel sub-states, history, delayed/temporal transitions, spawned actors,
+   or you want the machine *visualized and simulated*. (Phase E.)
+5. **+ a derived-rules layer** — orthogonal to 1–4: add it the moment "what's visible /
+   required / readonly" depends on more than the current status (cross-field, permissions).
+
+The interesting failures are at the boundaries: a guard-stuffed `useReducer` that wants to be
+a machine, and a machine asked to also answer presentation questions it shouldn't own.
+
+---
+
+## Bounded by design = testable (the core reason the modeling matters)
+
+You don't test a large state space into submission — you **design it small enough to
+enumerate**, and then the design hands you the test list.
+
+A naive model is N independent flags → `2^N` combinations, most nonsensical. That isn't
+testable: there are too many, and you can't even tell which are valid. Testing degrades into
+guessing. Two reductions fix this:
+
+1. **Impossible states → unrepresentable (types, Phase D).** Every impossible combination you
+   kill with a discriminated union is a test you *never write* — the combination can't be
+   constructed. This shrinks the *representable* space.
+2. **Illegal transitions → unreachable (machine, Phase C/E).** The machine enumerates exactly
+   which states and transitions exist. This shrinks the *reachable* space.
+
+After both, "infinite" becomes a **finite, enumerable list**.
+
+### The transition table *is* the test matrix
+
+`claim-model.md §2` is a `status × event` grid. It's not just documentation — it's the test
+plan:
+
+- a filled cell → assert the transition lands in the right target state;
+- a `-` cell → assert the event is a **no-op / rejected** (an illegal transition must not pass).
+
+~10 states × ~10 events ≈ 100 cells = a finite, exhaustive checklist. No "what else should I
+try?" — you exhaust the matrix and you're done. And because state is *data, not scattered
+code*, you can **generate** these paths from the machine (e.g. XState's `@xstate/graph`
+`getShortestPaths` / `getSimplePaths`): the machine is both spec and test generator. (Phase E.)
+
+### Keeping the parallel sub-states bounded
+
+`status × documents × payment × fraud_check × user_edit × network` is a huge product. Keep it
+testable without walking the full grid:
+
+- **Most of the product is impossible** → kill it with guards/types; the actually-reachable
+  product is a small fraction.
+- **The axes are mostly orthogonal** (the "three clocks" split in `claim-model.md §3`) → test
+  each axis independently. `network = offline` does not change whether `APPROVE` is legal.
+- **Test only the genuine cross-axis rules** — the cross-field dependencies. E.g. *"APPROVE
+  requires `documents = verified` AND `fraud_check = cleared`"* is a handful of specific
+  interaction tests, not an N-dimensional grid (pairwise/interaction-testing intuition).
+- **Boundary values** on numeric guards (`amount <= approvalLimit`): test the edge (limit and
+  limit + 1), not random values.
+
+> Rule of thumb: if a state is hard to figure out how to test, that's usually a signal it's
+> **poorly bounded**, not that you need more tests. Fix the model, and the tests fall out.
+
+## Testing by layer (informs Phase F)
+
+The payoff of separating the layers is that most of it is **pure** and trivially testable:
+
+| Layer | Test style |
+|---|---|
+| State machine | pure transition tests — assert every legal and illegal transition |
+| Guards / permissions | pure predicate tests — `(actor, claim) -> bool` |
+| Derived rules | pure function tests — feed a snapshot, assert the decisions |
+| Binding / glue | integration tests |
+| Components | light tests; almost no logic to cover |
+
+Async chaos (Phase F) then targets the *seams between* layers (optimistic transition vs server
+reject, out-of-order events) rather than re-testing pure logic.
+
+---
+
+## TODO for Phase G
+
+- [ ] Turn the decision tree into a real flowchart with concrete claim-domain examples per node.
+- [ ] Add before/after: the same feature as scattered `useState` flags vs. layered.
+- [ ] Document the "guard-heavy reducer wants to be a machine" smell with a repro.
+- [ ] Demonstrate generating the transition-matrix tests from the machine (`@xstate/graph`).
+- [ ] Cross-link the finalized `xstate-when-not-to.md`.

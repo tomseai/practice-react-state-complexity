@@ -1,0 +1,119 @@
+# xstate-when-not-to.md — SEED (refined in Phase G)
+
+> **Status:** early seed, captured 2026-06-01 from a discussion of recent @DavidKPiano
+> (XState author) tweets. This is *not* the finished artifact — it is raw material so the
+> insights aren't lost. Phase G turns this into honest "when XState is overkill" reference
+> with before/after examples and repro-backed claims.
+>
+> Related: `state-modeling-patterns.md` (the decision tree) and `claim.guards.ts` (Phase C/D).
+
+---
+
+## The core distinction: store vs machine
+
+The XState team now ships **two** tools with the same event-driven philosophy. Picking the
+wrong one is the most common "XState was overkill / not enough" mistake.
+
+| | `@xstate/store` (`createStore`) | XState (`createMachine` / `setup`) |
+|---|---|---|
+| Shape | a **store**: `context` (data) + `on` event handlers that return new context | a **statechart**: explicit finite states + transitions |
+| Has finite states? | No — just context that events mutate | Yes — `draft`, `under_review`, … are first-class |
+| Has guards/parallel/hierarchy/history? | minimal | full |
+| Has actors/spawned children? | no (atoms/derived only) | yes |
+| Use when | "most everyday state": global/local stores, atomic/derived state, simple event-driven updates | the *order of states matters*, illegal transitions must be blocked, parallel sub-states, long-running flows |
+| Mental model | "Zustand, but you `send` events instead of mutating" | "a diagram you can run" |
+
+**Rule of thumb (David's own framing):** *use `@xstate/store` for most state management;
+reach for full XState only for anything genuinely complex.*
+
+### Applied to this project (claims)
+
+- **Primary claim status** (`draft → submitted → triage → … → closed/reopened`): order
+  matters, transitions must be guarded, there are parallel sub-states and time-based edges.
+  → **full XState machine** is the right tool. This is the "complex" case. (Phase E.)
+- **Local UI state** around a claim (which panel is open, draft form buffer, an optimistic
+  flag): no finite-state graph needed. → a `@xstate/store` (or plain `useReducer`) is enough;
+  a full machine here would be ceremony.
+
+The lesson for the negative-space doc: *XState (the machine) is overkill the moment there is
+no meaningful "state X cannot follow state Y" rule.* If every event is legal from every state,
+you don't have a machine — you have a store.
+
+---
+
+## Recurring themes from the tweets (each maps onto a project phase)
+
+These are not new ideas to learn separately — they are the SAME principles this project
+teaches, packaged into a library API. The payoff: after Phases C–D, these tweets read as
+"oh, I already know this."
+
+### 1. `.can(event)` — ask before you act
+
+`store.can(event)` / machine guards answer *"is this event allowed right now?"* **before**
+sending it. Kills duplicated ad-hoc button-disabling logic.
+
+→ This is exactly our **guards** (`canApprove`, `canReject`) from Phase C/D. The anti-pattern
+it replaces: scattered `if (status === 'X' && !field) ...` checks. The legality of a
+transition should be a single query against the model, not re-derived at every call site.
+
+**Two granularities of "is this allowed?"** — keep them distinct (see
+`state-modeling-patterns.md`):
+
+- `.can(event)` answers it at the **event level**: *may this transition fire right now?* →
+  enable/disable a whole action (the Approve button).
+- a **derived-rules layer** answers it at the **field level**: *given the current snapshot,
+  what should be visible / required / readonly?* → drives form rendering, not transitions.
+
+`.can()` covers the first cheaply. The second is a separate concern the store/machine does not
+do for you; don't stretch `.can()` to answer field-level presentation questions.
+
+### 2. Schema-typed events (Zod / any Standard Schema)
+
+Define events, context, and emitted events with a schema → strong types + optional runtime
+validation + readable metadata. → our Phase B typed event union + Zod (already in the stack
+for forms). "Readable metadata" is the bridge to theme 3.
+
+### 3. Event-driven state is agent-friendly
+
+> "Transitions + schemas become tool calls automatically. The agent doesn't mutate state; it
+> sends events the app already understands."
+
+- Event + its schema = a ready-made **tool definition** for an LLM. No separate agent API.
+- `.can()` lets the agent know what is legal *before* attempting it → fewer invalid actions.
+- "Keep deterministic what should be deterministic." The LLM *chooses* events; the machine
+  *enforces* the transition rules. Agent proposes, machine disposes.
+
+Why this matters here: it reframes the whole project. Making impossible states
+unrepresentable and transitions explicit isn't just defensive hygiene — it's what makes the
+app drivable by an agent without it being able to corrupt state.
+
+### 4. Workflows / state as a *data structure*, not imperative code
+
+> "Workflows as a data structure are underrated. You can annotate, analyze, visualize, diff,
+> simulate, generate UI… `await step(...)` is nice for authoring but not always the best way
+> to represent them. Declarative workflows can be interpreted anywhere."
+
+When logic is declarative data (a machine config) rather than imperative control flow, you
+get tooling for free: Stately Studio visualization (Phase E), diffing, simulation, even
+UI generation. Imperative `if/await` code gives you none of that.
+
+### 5. Gherkin ≡ FSM (Uncle Bob repost David boosted)
+
+Given/When/Then maps exactly onto a transition: *Given state X, When event Y, Then state Z.*
+Gherkin is a language for specifying finite state machines. → our Phase F Playwright
+scenarios are literally given/when/then assertions over the claim machine.
+
+### 6. Built-in extensions (store)
+
+`@xstate/store` ships undo/redo, persistence, reset, validation without extra packages. Noted
+for the decision matrix: if you need those off-the-shelf, the store buys them cheaply; rolling
+them by hand on a manual reducer is the Phase C pain we're meant to feel.
+
+---
+
+## TODO for Phase G
+
+- [ ] Replace these claims with before/after code + a repro test for each.
+- [ ] Add an explicit decision flowchart: plain state → `useReducer` → `@xstate/store` → XState machine.
+- [ ] Write the honest "I reached for XState and regretted it" cases (the actual negative space).
+- [ ] Cross-link finalized version from `state-modeling-patterns.md`.
