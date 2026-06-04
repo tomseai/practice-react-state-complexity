@@ -6,9 +6,12 @@ sub-states, time-bound rules, ABAC authorization (§4), and **10 impossible stat
 + 7 user-diagnosed, spanning type / guard-invariant / derived rule; `submitted` + offline
 correctly rejected as a Phase F async concern). **Review decisions (2026-06-01):** `needs_info`
 = standalone status; `reopened` re-enters `under_review`; `MARK_PAID` = payment webhook;
-authorization = **ABAC** (permissions + attributes, roles are bundles). **Next:** Phase A —
-naive `useState` + one async transition — pending user go-ahead (and the app-folder decision
-noted in `hidden/agent-context.md`).
+authorization = **ABAC** (permissions + attributes, roles are bundles). Phase 0 committed to
+`main` as `cc81ff4` (local only — not pushed). **Next (approved): start Phase A** — scaffold the
+Next.js app in **`claims/`** (App Router, TS strict, `pnpm@11.3.0`), then build claim list +
+detail with a separate naive `useState` per concern and one async transition (approve, 2s MSW
+delay), intentionally fragile to provoke the first bugs (double-fire, stale closure, stuck
+`isLoading`, drifting derived state).
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
