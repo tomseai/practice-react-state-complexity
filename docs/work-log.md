@@ -1,17 +1,21 @@
 # Work log - index
 
-**Current state (2026-06-01):** **Phase 0 complete.** `notes/claim-model.md` is the finished
-map: primary status machine (mermaid) with §1 `group` + `who holds it` columns, 5 parallel
-sub-states, time-bound rules, ABAC authorization (§4), and **10 impossible states** (3 seeded
-+ 7 user-diagnosed, spanning type / guard-invariant / derived rule; `submitted` + offline
-correctly rejected as a Phase F async concern). **Review decisions (2026-06-01):** `needs_info`
-= standalone status; `reopened` re-enters `under_review`; `MARK_PAID` = payment webhook;
-authorization = **ABAC** (permissions + attributes, roles are bundles). Phase 0 committed to
-`main` as `cc81ff4` (local only — not pushed). **Next (approved): start Phase A** — scaffold the
-Next.js app in **`claims/`** (App Router, TS strict, `pnpm@11.3.0`), then build claim list +
-detail with a separate naive `useState` per concern and one async transition (approve, 2s MSW
-delay), intentionally fragile to provoke the first bugs (double-fire, stale closure, stuck
-`isLoading`, drifting derived state).
+**Current state (2026-06-04):** **Phase A in progress — scaffold done.** Next.js app scaffolded
+in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
+no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
+`noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
+build scripts fixed via `allowBuilds` in `claims/pnpm-workspace.yaml` (the gotcha
+`hidden/agent-context.md` flagged). **Phase A decisions:** app folder = `claims/`; **fresh insurance
+schema** (not reused); no Tailwind; agent scaffolds harness, **user leads `useState` wiring**;
+**don't commit yet**. **Feature harness scaffolded + verified:** `msw@2.14.6` (worker in `public/`),
+naive flat `domain/claim.types.ts`, 6 seed claims, MSW handlers incl. `POST .../approve` with a 2s
+delay, `MswReady` gate, `lib/api.ts`, scoped `/claims` layout, working list page, pure
+`ClaimDetailView`, and `app/claims/[id]/page.tsx` left as the **USER SEAM** (runnable stub). `tsc`
++ `next build` green; browser smoke confirmed MSW intercepts (6 claims listed, approve ~2s →
+`approved`). **Next (user-led):** in `[id]/page.tsx`, load the claim + wire the approve transition
+with separate naive `useState` per concern, then feel the bugs (double-fire, stuck `isLoading`,
+stale closure, drifting derived state). Nothing committed (per user). Phase 0 = `main` `cc81ff4`
+(local only — not pushed).
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -21,6 +25,11 @@ After each commit, update the **Current state** line above + the relevant index 
 ## Phase 0 - Domain Model + Impossible-State Examples
 
 - [domain-model](logs/phase-0-domain-model.md) - **done** - 2026-06-01
+
+## Phase A - Naive `useState` + one async bug
+
+- [naive-usestate](logs/phase-a-naive-usestate.md) - **in progress** - 2026-06-04 - scaffold done
+  (Next 16.2.7 / React 19.2.4 in `claims/`, strict tsconfig, build green); feature next
 
 ## Reference artifact seeds (refined in Phase G)
 
