@@ -72,5 +72,6 @@ errors. Preview server then stopped.
   transition with a **separate naive `useState` per concern** (intentionally fragile). Then provoke
   the felt-pain bugs: double-click double-fire, stuck `isLoading`, stale closure on unmount,
   drifting derived state.
-- Nothing committed yet (per user choice). DB (SQLite + Drizzle) still deferred — Phase A runs on
-  the in-memory MSW store; wire DB only when persistence is actually needed.
+- Committed as `main` `25d124e` (scaffold + harness; local only, not pushed). `.claude/` added to
+  `.gitignore` (local tooling, like `.vscode`). DB (SQLite + Drizzle) still deferred — Phase A runs
+  on the in-memory MSW store; wire DB only when persistence is actually needed.

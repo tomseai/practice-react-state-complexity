@@ -14,8 +14,8 @@ delay, `MswReady` gate, `lib/api.ts`, scoped `/claims` layout, working list page
 + `next build` green; browser smoke confirmed MSW intercepts (6 claims listed, approve ~2s →
 `approved`). **Next (user-led):** in `[id]/page.tsx`, load the claim + wire the approve transition
 with separate naive `useState` per concern, then feel the bugs (double-fire, stuck `isLoading`,
-stale closure, drifting derived state). Nothing committed (per user). Phase 0 = `main` `cc81ff4`
-(local only — not pushed).
+stale closure, drifting derived state). **Scaffold + harness committed as `main` `25d124e`**
+(local only — not pushed; `.claude/` now gitignored). Phase 0 = `cc81ff4`.
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -28,8 +28,9 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Phase A - Naive `useState` + one async bug
 
-- [naive-usestate](logs/phase-a-naive-usestate.md) - **in progress** - 2026-06-04 - scaffold done
-  (Next 16.2.7 / React 19.2.4 in `claims/`, strict tsconfig, build green); feature next
+- [naive-usestate](logs/phase-a-naive-usestate.md) - **in progress** - 2026-06-04 - scaffold +
+  harness committed (`25d124e`): Next 16.2.7 / React 19.2.4 in `claims/`, MSW 2s approve, working
+  list, `[id]` page = user seam. Next: user-led naive `useState` approve wiring.
 
 ## Reference artifact seeds (refined in Phase G)
 
