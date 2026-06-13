@@ -1,6 +1,6 @@
 # Phase C - Manual transition table + guards
 
-Status: in progress
+Status: done (2026-06-13) — table + guards + wiring, 42 unit tests; check-in → Phase D
 Started: 2026-06-13
 
 ## Goal (from plan)
@@ -58,12 +58,33 @@ cases that distinguish reject from approve (over-limit / flagged / clean are all
 rejectable). 16 guard tests; **35 unit tests total green**. Commit `5664b36`
 (scaffold `c2ab5dd`).
 
-## Open / next
+## Step 3 — Wiring (done, 2026-06-13)
 
-- **Wiring:** the UI approve flow should consult `canFire(status, 'APPROVE')`
-  **and** `canApprove(actor, claim)` before dispatching (legality AND
-  authorization). Needs a current-actor source (a mock actor for now).
-- A combined `canPerform(actor, claim, event)` (legality + authorization) helper
-  may be worth adding at the wiring step.
-- Exhaustive `switch`/`never` + making impossible states unrepresentable is Phase D.
+Added `canPerform(actor, claim, event)` in `claim.guards.ts` = **legality**
+(`canFire` from the transition table) **AND authorization** (routed per event:
+APPROVE→`canApprove`, REJECT→`canReject`, others→`hasPermission`). Added a mock
+`CURRENT_ACTOR` (`lib/current-actor.ts`; EU, high limit, all permissions, distinct
+id so never the claimant).
+
+The claim-detail Approve button now derives its enabled state from
+`canPerform(CURRENT_ACTOR, claim, 'APPROVE')` (plus not-in-flight) instead of an
+ad-hoc `status === 'under_review'` string; `handleApprove` guards on it too. So an
+illegal-from-status or unauthorized approve is impossible from the UI, sourced
+from the domain rules.
+
+`canPerform` unit tests: legal+authorized, illegal-but-authorized (draft),
+out-of-region, REJECT routing, permission-only present/absent, MARK_PAID (system
+event → always false). **42 unit + 4 e2e green.** Commit `4b6e70f` (+ chore
+`78135e5`: Prettier config + reformat).
+
+## Phase C — complete
+
+All three layers done and tested: transition table (legality) + ABAC guards
+(authorization) + `canPerform` wiring into the UI. The "hand-rolled state machine"
+is real and locked by 42 unit tests. **Next: Phase C/D check-in → Phase D**
+(discriminated unions: make §6 impossible states unrepresentable; exhaustive
+`switch` with `never`).
+
+- Not yet wired: REJECT and the other events have no UI trigger yet (only APPROVE).
+  The domain supports them (`canPerform`); UI buttons can come when needed.
 - Commits omit the `Co-Authored-By` trailer (user preference).

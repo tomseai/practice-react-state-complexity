@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase C in progress — §2 transition table + ABAC guards done; wiring next.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase C complete — transition table + ABAC guards + wiring. Phase D next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -44,9 +44,13 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   + `hasPermission`, `canApprove` (§4 worked) and `canReject` (user-modelled: permission + region +
   no-self; omits `approvalLimit`/`fraudCheck`). Lesson: guard = actor's authority/scope, not claim's
   merit (user's first attempt conflated "claim looks bad" with "may reject"). Guard test matrix → 35
-  unit tests total green. **Next: wiring** — UI approve flow consults `canFire` AND `canApprove`
-  (legality + authorization); needs a mock current-actor. Commits: Phase A `6750a0c`→`4b36ee9`, Phase B
-  `dd3b997`, **Phase C `fbace3a` (table) + `c2ab5dd`/`5664b36` (guards)** (local only — not pushed).
+  unit tests total green. **Phase C step 3 DONE — wiring:** added `canPerform(actor, claim, event)`
+  (legality `canFire` AND authorization, routed per event) + mock `CURRENT_ACTOR` (`lib/current-actor.ts`);
+  the Approve button now derives enabled-state from `canPerform(CURRENT_ACTOR, claim, 'APPROVE')`, not an
+  ad-hoc status string. **Phase C COMPLETE** (table + guards + wiring), 42 unit + 4 e2e green. **Next:
+  Phase C/D check-in → Phase D** (discriminated unions — make §6 impossible states unrepresentable,
+  exhaustive `switch`/`never`). Commits: Phase A `6750a0c`→`4b36ee9`, Phase B `dd3b997`, Phase C
+  `fbace3a`/`c2ab5dd`/`5664b36`/**`4b6e70f`** (+ chore `78135e5` Prettier) (local only — not pushed).
   Phase 0 = `f88a12d`. (Commits omit the `Co-Authored-By` trailer from 2026-06-13 per user preference.)
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
@@ -74,9 +78,9 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Phase C - Manual transition table + guards
 
-- [transition-table](logs/phase-c-transition-table.md) - **in progress** - 2026-06-13 - step 1: §2
-  table hand-encoded (`claim.transitions.ts`, 19-test matrix, `fbace3a`); step 2: ABAC guards
-  (`claim.guards.ts` — `canApprove`/`canReject`, 35 unit tests, `c2ab5dd`/`5664b36`). Next: wiring.
+- [transition-table](logs/phase-c-transition-table.md) - **done** - 2026-06-13 - §2 table
+  (`claim.transitions.ts`, `fbace3a`) + ABAC guards (`claim.guards.ts`, `c2ab5dd`/`5664b36`) +
+  `canPerform` wiring into the Approve button (`4b6e70f`). 42 unit + 4 e2e green. Next: Phase D.
 
 ## Reference artifact seeds (refined in Phase G)
 
