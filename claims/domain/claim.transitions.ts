@@ -1,4 +1,4 @@
-import type { ClaimStatus } from "./claim.types";
+import type { ClaimStatus } from './claim.types';
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PHASE C — the heart: the primary-status transition table, BY HAND.         ║
@@ -19,16 +19,16 @@ import type { ClaimStatus } from "./claim.types";
 
 // Backbone events (notes/claim-model.md §2).
 export type ClaimEventType =
-  | "SUBMIT"
-  | "START_TRIAGE"
-  | "REQUEST_INFO"
-  | "PROVIDE_INFO"
-  | "START_REVIEW"
-  | "APPROVE"
-  | "REJECT"
-  | "MARK_PAID"
-  | "CLOSE"
-  | "REOPEN";
+  | 'SUBMIT'
+  | 'START_TRIAGE'
+  | 'REQUEST_INFO'
+  | 'PROVIDE_INFO'
+  | 'START_REVIEW'
+  | 'APPROVE'
+  | 'REJECT'
+  | 'MARK_PAID'
+  | 'CLOSE'
+  | 'REOPEN';
 
 // For each status: the legal events and the status each leads to. A MISSING
 // entry means the transition is illegal (a `-` cell in the §2 table) — we model
@@ -41,26 +41,26 @@ export const TRANSITIONS: Record<
   ClaimStatus,
   Partial<Record<ClaimEventType, ClaimStatus>>
 > = {
-  draft: { SUBMIT: "submitted" },
-  submitted: { START_TRIAGE: "triage" },
+  draft: { SUBMIT: 'submitted' },
+  submitted: { START_TRIAGE: 'triage' },
   triage: {
-    REQUEST_INFO: "needs_info",
-    START_REVIEW: "under_review",
-    REJECT: "rejected",
+    REQUEST_INFO: 'needs_info',
+    START_REVIEW: 'under_review',
+    REJECT: 'rejected',
   },
-  needs_info: { PROVIDE_INFO: "triage", REJECT: "rejected" },
+  needs_info: { PROVIDE_INFO: 'triage', REJECT: 'rejected' },
   under_review: {
-    REQUEST_INFO: "needs_info",
-    APPROVE: "approved",
-    REJECT: "rejected",
+    REQUEST_INFO: 'needs_info',
+    APPROVE: 'approved',
+    REJECT: 'rejected',
   },
-  approved: { MARK_PAID: "paid" },
-  paid: { CLOSE: "closed" },
-  rejected: { CLOSE: "closed" },
-  closed: { REOPEN: "reopened" },
+  approved: { MARK_PAID: 'paid' },
+  paid: { CLOSE: 'closed' },
+  rejected: { CLOSE: 'closed' },
+  closed: { REOPEN: 'reopened' },
   reopened: {
-    START_REVIEW: "under_review",
-    REJECT: "rejected",
+    START_REVIEW: 'under_review',
+    REJECT: 'rejected',
   },
 };
 
