@@ -42,3 +42,31 @@
 - **Prevention:** render-bound state (`disabled`, `isApproving`) only updates on the next render,
   so a same-task double-click slips past it. Guard a slow action with a synchronous `useRef` flag —
   check-and-set before the `await`, release in `finally` — and keep `disabled` purely for UX.
+
+---
+
+## #4 — Derived state stored in `useState` drifts
+
+- **Context:** a value fully determined by other state (here `canApprove`, derived from
+  `claim.status`) is kept in its own `useState` and synced by hand.
+- **Symptom:** after a transition changes the source (approve → status `approved`), the stored value
+  is stale — the Approve button stays enabled and a re-approve is possible. The UI contradicts the data.
+- **Repro:** `claims/e2e/approve-drift.spec.ts` — approve, then assert the button is disabled.
+- **Root cause:** storing derived state creates a **second source of truth** that must be re-synced
+  on *every* change of the real source. Miss one path and it drifts. A spot-patch
+  (`setCanApprove(false)` on approve) only covers that one path; reject / reopen / refetch would each
+  need their own setter — whack-a-mole.
+- **Fix pattern:** don't store it — compute during render:
+  ```ts
+  const canApprove = claim?.status === 'under_review' && !isApproving;
+  ```
+  The component re-runs every render, so the value is always fresh. Reach for `useMemo` only if the
+  computation is genuinely expensive.
+- **Transferable note:** the "derived rules — what's true *now*" layer (see
+  `state-modeling-patterns.md`), distinct from machine state. Applies to any computed flag/total/
+  filtered list (`isValid`, `canX`, `subtotal`). Rule of thumb: if you can compute it from existing
+  state, it is not state.
+- **Prevention:** don't keep derived values (`canApprove` from `claim.status`) in `useState` —
+  compute them during render as a plain `const`. Stored derived state must be manually re-synced on
+  every change of its source and will eventually drift; a computed value always has a single source
+  of truth.

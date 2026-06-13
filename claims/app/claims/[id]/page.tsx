@@ -48,7 +48,6 @@ export default function ClaimDetailPage() {
 
   const [isApproving, setIsApproving] = useState<boolean>(false);
   const [approveError, setApproveError] = useState<string | null>(null);
-  const [canApprove, setCanApprove] = useState<boolean>(false);
 
   // Synchronous in-flight guard. Unlike `disabled` / `isApproving`, a ref is
   // mutated immediately (no render needed), so a rapid double-click sees it.
@@ -64,8 +63,6 @@ export default function ClaimDetailPage() {
     getClaim(params.id)
       .then((data) => {
         setClaim(data);
-        // Naive: syncing canApprove synchronously from data
-        setCanApprove(data.status === 'under_review');
         setIsLoading(false);
       })
       .catch((e: unknown) => {
@@ -93,8 +90,6 @@ export default function ClaimDetailPage() {
       .then((updatedClaim) => {
         setClaim(updatedClaim);
         setIsApproving(false);
-        // Intentionally buggy state-drift (#4): canApprove not recomputed here, so
-        // it stays `true` even though the status is now `approved`. Separate kata.
       })
       .catch((e: unknown) => {
         const errorMsg = e instanceof Error ? e.message : 'Failed to approve claim';
@@ -106,6 +101,11 @@ export default function ClaimDetailPage() {
         approveInFlight.current = false;
       });
   };
+
+  // Derived, NOT stored: recomputed every render from the single source of truth
+  // (claim.status), so it can never drift out of sync. Also off while a request
+  // is in flight. This is the fix for bug #4 — no setter to forget.
+  const canApprove = claim?.status === 'under_review' && !isApproving;
 
   return (
     <main style={{ maxWidth: 640, margin: '3rem auto', padding: '0 1rem' }}>
@@ -131,7 +131,7 @@ export default function ClaimDetailPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                   <button
                     onClick={handleApprove}
-                    disabled={!canApprove || isApproving}
+                    disabled={!canApprove}
                     style={{
                       padding: '0.6rem 1.2rem',
                       backgroundColor: canApprove ? '#0070f3' : '#ccc',
