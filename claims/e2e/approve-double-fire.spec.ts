@@ -3,14 +3,16 @@ import { test, expect } from '@playwright/test';
 // ─────────────────────────────────────────────────────────────────────────
 // Phase A — async bug #1: double-click double-fire.
 //
-// The approve transition is slow (2s MSW delay) and the Approve button is not
-// disabled while the request is in flight, so clicking twice fires the
-// transition twice. This test asserts the transition must fire EXACTLY ONCE,
-// no matter how many times the button is clicked.
+// The approve transition is slow (2s MSW delay). A rapid double-click must fire
+// the transition EXACTLY ONCE. The double-click is dispatched as two clicks in a
+// single task (worst case): this beats React's re-render, so a `disabled`
+// attribute or an `isApproving` state check cannot stop it — only a synchronous
+// in-flight guard (a ref) can. Keeping the click synchronous also isolates this
+// from bug #4 (drift), which would otherwise re-enable the button and let a
+// patient second click fire a late request.
 //
-// It is expected to FAIL against the naive implementation (it documents the
-// bug). Do not weaken the assertion to make it green — fix the component so
-// the second click cannot fire a second request.
+// RED against the naive code (and against a disable-only fix); GREEN once the
+// action is guarded synchronously. Do not weaken the assertion to make it pass.
 // ─────────────────────────────────────────────────────────────────────────
 test('double-clicking the slow Approve button fires the transition only once', async ({ page }) => {
   const approveCalls: string[] = [];
@@ -25,11 +27,17 @@ test('double-clicking the slow Approve button fires the transition only once', a
   const approve = page.getByRole('button', { name: 'Approve' });
   await expect(approve).toBeEnabled();
 
-  // Two fast clicks, both well within the 2s window.
-  await approve.click();
-  await approve.click();
+  // Two clicks in one task, before React can re-render and disable the button.
+  await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Approve',
+    );
+    btn?.click();
+    btn?.click();
+  });
 
-  // Wait for the transition to resolve (status flips to approved).
+  // The button locks while in flight, and the transition resolves once.
+  await expect(approve).toBeDisabled();
   await expect(page.locator('dd code').first()).toHaveText('approved');
 
   expect(approveCalls).toHaveLength(1);

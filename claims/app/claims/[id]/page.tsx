@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { getClaim, approveClaim } from '@/lib/api';
 import { ClaimDetailView } from '../_components/ClaimDetailView';
@@ -50,6 +50,10 @@ export default function ClaimDetailPage() {
   const [approveError, setApproveError] = useState<string | null>(null);
   const [canApprove, setCanApprove] = useState<boolean>(false);
 
+  // Synchronous in-flight guard. Unlike `disabled` / `isApproving`, a ref is
+  // mutated immediately (no render needed), so a rapid double-click sees it.
+  const approveInFlight = useRef(false);
+
   // 1. Load the claim
   useEffect(() => {
     if (!params?.id) return;
@@ -72,11 +76,16 @@ export default function ClaimDetailPage() {
     // Intentionally omitting cleanup/active flags to trigger unmounted view bugs when navigating away mid-request
   }, [params?.id]);
 
-  // 2. Handle approval
+  // 2. Handle approval — guarded against double-fire with the synchronous ref.
+  //    A `disabled` button / `isApproving` check is NOT enough: both only take
+  //    effect on the next render, so two clicks in one task slip through (and the
+  //    handler closure still reads the stale `isApproving = false`). The ref is
+  //    checked-and-set synchronously, so the second click is rejected at once.
   const handleApprove = () => {
     if (!params?.id) return;
+    if (approveInFlight.current) return;
+    approveInFlight.current = true;
 
-    console.log('Approving claim', params.id);
     setIsApproving(true);
     setApproveError(null);
 
@@ -84,13 +93,17 @@ export default function ClaimDetailPage() {
       .then((updatedClaim) => {
         setClaim(updatedClaim);
         setIsApproving(false);
-        // Intentionally buggy state-drift: forget to update canApprove state here!
-        // This will result in canApprove staying `true` even though the claim status is now `approved`.
+        // Intentionally buggy state-drift (#4): canApprove not recomputed here, so
+        // it stays `true` even though the status is now `approved`. Separate kata.
       })
       .catch((e: unknown) => {
         const errorMsg = e instanceof Error ? e.message : 'Failed to approve claim';
         setApproveError(errorMsg);
-        // Intentionally buggy: forget to reset isApproving to false on error, so loading flag gets permanently stuck.
+        // Intentionally buggy (#2): isApproving not reset on error → stuck flag. Separate kata.
+      })
+      .finally(() => {
+        // Release the guard whether the request succeeded or failed.
+        approveInFlight.current = false;
       });
   };
 
@@ -118,7 +131,7 @@ export default function ClaimDetailPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                   <button
                     onClick={handleApprove}
-                    disabled={!canApprove}
+                    disabled={!canApprove || isApproving}
                     style={{
                       padding: '0.6rem 1.2rem',
                       backgroundColor: canApprove ? '#0070f3' : '#ccc',
