@@ -77,8 +77,9 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   a test overrides status). `guards.ts`/`transitions.ts`/reducer/api/list/gallery unchanged (base +
   status only). **`tsc` clean (locks firing), 45 unit + 4 e2e green, browser smoke confirmed** (reviewer
   / approved-at-by render, gating correct, console clean). Commit migration = `504de24`.
-  **Phase D COMPLETE.** Next: Phase D/E check-in → Phase E (XState v5). Candidate side-quests: populate
-  `notes/impossible-states-catalog.md` (primary artifact) + the snapshot-vs-accumulate tradeoff note.
+  **Phase D COMPLETE.** **Side-quest DONE:** created PRIMARY ARTIFACT `notes/impossible-states-catalog.md`
+  (4 type patterns + boundary + §6 map; user wrote the Prevention lines) and added the
+  snapshot-vs-accumulate axis to `notes/state-modeling-patterns.md`. Next: Phase D/E check-in → Phase E (XState v5).
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -124,11 +125,16 @@ After each commit, update the **Current state** line above + the relevant index 
   themes captured from a discussion of recent @DavidKPiano tweets (.can / schemas / agents /
   workflows-as-data / Gherkin=FSM). Now also notes event-level `.can()` vs field-level
   derived rules. Not the finished artifact.
+- `notes/impossible-states-catalog.md` - **started** - 2026-06-13 - PRIMARY ARTIFACT created as a
+  Phase D side-quest. 4 transferable type patterns — #1 variant-carries-required-data, #2
+  narrow-an-axis-only-when-invariant, #3 exhaustive `never`, #4 over-constraining-is-a-bug-too — plus
+  a **boundary** section (what types must NOT kill: guards #6/#9/self-review, derived rule #4) and a
+  `§6 → discipline → pattern` map. **Preventions written by the user.** Real entries, not a seed.
 - `notes/state-modeling-patterns.md` - **seed** - 2026-06-01 - state-machine ("what next?")
   vs derived-rules ("what's true now?") distinction, the transitions/authorization/derived/
   binding layering, escalation decision tree, testing-by-layer, and **"bounded by design =
-  testable"** (transition table = test matrix; bounding the parallel-axis product). Not the
-  finished artifact.
+  testable"** (transition table = test matrix; bounding the parallel-axis product). Plus (2026-06-13,
+  Phase D) the **snapshot-vs-accumulate** modeling axis. Not the finished artifact.
 - `notes/claim-model.md` §4 - added the **roles vs permissions (ABAC)** open decision (settle
   at the Phase C/D check-in).
 - `notes/async-bug-catalog.md` - **started** - 2026-06-13 - entries **#1 double-fire** (`useRef`

@@ -143,6 +143,34 @@ reject, out-of-order events) rather than re-testing pure logic.
 
 ---
 
+## Snapshot vs. accumulating state (a discriminated-union modeling axis)
+
+A variant model (Phase D, `impossible-states-catalog.md`) forces a choice the naive flat record
+hides: **does a variant carry only the data of the state it is IN, or also the data accumulated by
+states it passed through?**
+
+- **Snapshot** — each variant carries only its current state's companion data. Clean, minimal, kills
+  impossible states tightly. But it *loses history*: once a claim leaves `submitted`, the snapshot
+  model no longer carries `submittedAt` (the `under_review` / `approved` variants don't declare it).
+- **Accumulating** — historical facts persist along the lifecycle. `submittedAt` appears at
+  `submitted` and stays through every later state. Modelled with **layered intersections**
+  (`type PostSubmission = ClaimBase & { submittedAt: string }`, which all post-submit variants
+  extend) or a separate append-only history/event log alongside the current-state variant.
+
+Neither pure extreme is automatically right:
+
+- Pure snapshot drops audit trail a real system needs (an insurer must keep `submittedAt` forever).
+- Pure "everything required on the base" is wrong for early states (a `draft` has no `submittedAt`),
+  so accumulation must be *staged* (the layered-intersection shape), not flattened into the base as
+  optional — optional reintroduces representable absence, the very thing the union removed.
+
+**This project chose snapshot (Phase D, decision A)** because the exercise was about killing the §6
+shape errors minimally, the dropped timestamps aren't displayed, and the seeds carry no real history.
+A production claim system would lean accumulating (or event-sourced). The transferable point: when a
+discriminated union "loses a field you expected to still be there", that's not a bug in the union —
+it's the model asking you to decide whether that fact is *state* (snapshot) or *history*
+(accumulate), and to encode the answer rather than smuggle it back as an optional field.
+
 ## TODO for Phase G
 
 - [ ] Turn the decision tree into a real flowchart with concrete claim-domain examples per node.
