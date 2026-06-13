@@ -15,12 +15,17 @@ function findClaim(rawId: string | readonly string[] | undefined): Claim | undef
 // after the usual 2s delay. Lets us exercise the error path deterministically.
 const APPROVE_FAILS = new Set(['CLM-5500']);
 
+// Async-chaos fixture for bug #3: loading these claims is slow (2s), so a newer
+// selection can resolve first and an older one can clobber it afterwards.
+const SLOW_LOAD = new Set(['CLM-9001']);
+
 export const handlers = [
   http.get('/api/claims', () => HttpResponse.json(store)),
 
-  http.get('/api/claims/:id', ({ params }) => {
+  http.get('/api/claims/:id', async ({ params }) => {
     const claim = findClaim(params.id);
     if (!claim) return new HttpResponse(null, { status: 404 });
+    if (SLOW_LOAD.has(claim.id)) await delay(2000); // bug #3 fixture: slow load
     return HttpResponse.json(claim);
   }),
 

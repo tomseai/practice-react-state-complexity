@@ -101,6 +101,21 @@ export const seedClaims: Claim[] = [
     submittedAt: '2026-05-21T10:00:00.000Z',
     lastActivityAt: '2026-05-29T09:00:00.000Z',
   },
+  // Async-chaos fixture (bug #3): its GET is slow (2s, see SLOW_LOAD in
+  // lib/mocks/handlers.ts), so a newer fast load can be clobbered by this one.
+  {
+    id: 'CLM-9001',
+    claimantId: 'user-hana',
+    claimantName: 'Hana Park',
+    region: 'APAC',
+    amount: 4300,
+    status: 'under_review',
+    documents: 'verified',
+    fraudCheck: 'cleared',
+    payment: 'not_started',
+    submittedAt: '2026-05-19T08:30:00.000Z',
+    lastActivityAt: '2026-05-28T11:15:00.000Z',
+  },
 ];
 
 /** A fresh deep copy of the seed — handlers mutate their own store, not this. */
