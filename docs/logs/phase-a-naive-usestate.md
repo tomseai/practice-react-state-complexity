@@ -114,11 +114,28 @@ the render body (the component re-runs each render); no hook/setter. "If you can
 existing state, it isn't state." Regression test `e2e/approve-drift.spec.ts` (approve → button
 disabled) — GREEN. User wrote the `Prevention`; catalogued as `async-bug-catalog.md` #4. Commit `7e173ad`.
 
+## Step 5 — Bug #2 stuck loading flag: reset in `finally` (done, 2026-06-13)
+
+Added an approve-fails fixture: `CLM-5500` (approvable in the UI) always returns 500 after the 2s
+delay (`APPROVE_FAILS` in `lib/mocks/handlers.ts`). Red test `e2e/approve-error.spec.ts` (committed
+pre-fix as `222756c`) showed the stuck flag — on failure `⏳ Approving…` persisted and the button
+stayed disabled, because `setIsApproving(false)` lived only on the success path. User's `Prevention`:
+reset in `finally`. Fix moved `setIsApproving(false)` into `.finally` (beside the ref release) so it
+runs on success and error alike — GREEN. Catalogued as `async-bug-catalog.md` #2. Fix `fd14f7e`.
+
+Key lesson banked: "always runs" teardown belongs in `finally`; resetting only in `.then` means
+every new error path is a chance to forget.
+
+## Step 6 — Bug #3 unmount/stale-async race: prep (in progress, 2026-06-13)
+
+Setting up the repro (the visible symptom needs a client-side detail→detail nav so the component
+instance is reused and a stale in-flight result can overwrite it). [Filled in as the kata runs.]
+
 ## Open / next (USER seam)
 
 - Commits: scaffold+harness `6750a0c`, naive + red test `93c6021`, double-fire fix `f6ef6e8`,
-  **derived-drift fix `7e173ad`** (all local only — not pushed). `.claude/` gitignored. DB (SQLite +
-  Drizzle) still deferred — Phase A runs on the in-memory MSW store; wire DB only when needed.
-- **Remaining Phase A bugs:** #2 stuck `isApproving` (needs an approve-fails MSW handler to trigger),
-  #3 unmount race (needs a soft-nav repro; React 19 has no unmount warning).
+  derived-drift fix `7e173ad`, **bug #2 red `222756c` + fix `fd14f7e`** (all local only — not pushed).
+  `.claude/` gitignored. DB (SQLite + Drizzle) still deferred — Phase A on the in-memory MSW store.
+- **Remaining Phase A bug:** #3 unmount/stale-async race — repro being prepared (soft-nav seam +
+  red test); React 19 has no unmount warning, so the testable symptom is cross-claim contamination.
 - Note: from 2026-06-13, commits omit the `Co-Authored-By` trailer (user preference).

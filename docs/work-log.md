@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase A in progress — bugs #1 (double-fire) + #4 (derived drift) fixed.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase A in progress — bugs #1/#4/#2 fixed; #3 next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -22,11 +22,13 @@ same-task double-click beats the re-render; stale closure), so fixed with a **sy
 in-flight guard** (release in `finally`); test tightened to a synchronous double-click → **green**.
 **Bug #4 (derived drift) DONE:** user's `setCanApprove(false)` patch was symptom-level; refactored to
 **compute, don't store** — deleted the `canApprove` state + setters, `const canApprove =
-claim?.status === 'under_review' && !isApproving`. Regression test `e2e/approve-drift.spec.ts` green;
-catalogued #4. Lesson: derived value ≠ state (compute in render body). **Next (user-led):** #2 stuck
-`isApproving` (needs an approve-fails MSW handler), #3 unmount race (needs soft-nav repro; React 19
-has no unmount warning). Commits: scaffold+harness `6750a0c`, naive+red test `93c6021`, double-fire
-fix `f6ef6e8`, drift fix `7e173ad` (local only — not pushed). Phase 0 = `f88a12d`. (Commits omit the
+claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:** approve-fails
+fixture `CLM-5500` (always 500) + red test `e2e/approve-error.spec.ts`; fix moved
+`setIsApproving(false)` into `.finally` (runs on success+error) → green; catalogued #2. **Next
+(user-led): #3 unmount/stale-async race** — repro being prepared (client-side detail→detail nav so a
+stale in-flight result contaminates the view; React 19 has no unmount warning). All 3 e2e specs green.
+Commits: scaffold+harness `6750a0c`, naive+red `93c6021`, #1 fix `f6ef6e8`, #4 fix `7e173ad`, #2 red
+`222756c` + fix `fd14f7e` (local only — not pushed). Phase 0 = `f88a12d`. (Commits omit the
 `Co-Authored-By` trailer from 2026-06-13 per user preference.)
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
@@ -42,8 +44,8 @@ After each commit, update the **Current state** line above + the relevant index 
 
 - [naive-usestate](logs/phase-a-naive-usestate.md) - **in progress** - 2026-06-13 - scaffold +
   harness (`6750a0c`); user wired naive `useState` approve, all 4 bugs planted; #1 double-fire fixed
-  (`useRef` guard, `f6ef6e8`) + #4 derived drift fixed (compute-don't-store, `7e173ad`), both e2e
-  green + catalogued. Next: bugs #2/#3.
+  (`useRef` guard, `f6ef6e8`) + #4 derived drift (compute-don't-store, `7e173ad`) + #2 stuck flag
+  (`finally`, `fd14f7e`) fixed; 3 e2e green + catalogued. Next: #3 unmount/stale-async race.
 
 ## Reference artifact seeds (refined in Phase G)
 
@@ -59,5 +61,5 @@ After each commit, update the **Current state** line above + the relevant index 
 - `notes/claim-model.md` §4 - added the **roles vs permissions (ABAC)** open decision (settle
   at the Phase C/D check-in).
 - `notes/async-bug-catalog.md` - **started** - 2026-06-13 - entries **#1 double-click double-fire**
-  (render-bound guards lag a render → synchronous `useRef` guard) and **#4 derived-state drift**
-  (compute, don't store). Preventions written by the user. First real catalogue entries, not seeds.
+  (synchronous `useRef` guard), **#2 stuck loading flag** (reset in `finally`), and **#4 derived-state
+  drift** (compute, don't store). Preventions written by the user. Real catalogue entries, not seeds.
