@@ -89,13 +89,22 @@ Test harness: **Playwright** installed (config + Chromium); first async-chaos sp
 `e2e/approve-double-fire.spec.ts` asserts the transition fires **exactly once** — currently **RED**
 (received 2). Run with `pnpm -C claims test:e2e`. Committed **before the fix** as `main` `93c6021`.
 
-**Next (Drill Mode, user-led):** user diagnoses root cause + where to fix the double-fire, applies
-the fix (test → green), then writes the `Prevention` line in `notes/async-bug-catalog.md`.
+**Fix (done, 2026-06-13):** user diagnosed "button stays clickable" and applied `disabled` +
+`if (isApproving) return`. The red test proved that **insufficient** — a same-task double-click
+beats React's re-render and the handler reads a stale `isApproving`. Robust fix added: a
+**synchronous `useRef` in-flight guard** (check-and-set before the request, release in `finally`);
+`disabled` kept for UX only. Test tightened to a synchronous double-click (`page.evaluate`) to
+isolate #1 from #4 — **GREEN**. User wrote the `Prevention` line; catalogued as
+`notes/async-bug-catalog.md` #1. Fix commit `main` `f2ea522`.
+
+Key lesson banked: render-bound guards (`disabled`, state reads in a handler) lag a render behind;
+only a ref mutates synchronously. `useState` = what gets drawn; `useRef` = remembered-but-not-drawn.
 
 ## Open / next (USER seam)
 
-- Scaffold + harness committed as `main` `6750a0c`; naive impl + red double-fire test as `93c6021`.
-  `.claude/` gitignored (local tooling, like `.vscode`). DB (SQLite + Drizzle) still deferred —
-  Phase A runs on the in-memory MSW store; wire DB only when persistence is actually needed.
-- Remaining Phase A bugs after #1: #4 drift (shares the `canApprove`-in-state root cause), #2 stuck
-  flag (needs an approve-fails MSW handler), #3 unmount race (needs a soft-nav repro).
+- Commits: scaffold+harness `6750a0c`, naive impl + red test `93c6021`, **double-fire fix `f2ea522`**
+  (all local only — not pushed). `.claude/` gitignored. DB (SQLite + Drizzle) still deferred — Phase A
+  runs on the in-memory MSW store; wire DB only when persistence is actually needed.
+- **Remaining Phase A bugs:** #4 drift (shares the `canApprove`-in-state root cause — likely next),
+  #2 stuck flag (needs an approve-fails MSW handler to trigger), #3 unmount race (needs a soft-nav
+  repro; React 19 has no unmount warning).

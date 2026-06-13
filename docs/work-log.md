@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-04):** **Phase A in progress — scaffold done.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase A in progress — bug #1 (double-fire) fixed.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -17,9 +17,14 @@ with separate naive `useState` per concern, then feel the bugs (double-fire, stu
 stale closure, drifting derived state). **User wired the approve transition** (`[id]/page.tsx`,
 6 naive `useState`); all 4 bugs planted + verified live. **Playwright set up**; first async-chaos
 spec `e2e/approve-double-fire.spec.ts` asserts approve fires once — **RED (got 2)**, committed
-**before the fix**. **Now (Drill Mode, user-led):** user diagnoses + fixes the double-fire (test →
-green), then writes the `Prevention` line in `notes/async-bug-catalog.md`. Commits: scaffold+harness
-`6750a0c`, naive impl + red test `93c6021` (local only — not pushed). Phase 0 = `f88a12d`.
+**before the fix**. **Bug #1 (double-fire) DONE:** user's `disabled` + `isApproving` guard proved insufficient (rapid
+same-task double-click beats the re-render; stale closure), so fixed with a **synchronous `useRef`
+in-flight guard** (release in `finally`); test tightened to a synchronous double-click → **green**.
+User wrote the `Prevention`; `notes/async-bug-catalog.md` #1 created. **Next (user-led):** remaining
+Phase A bugs — #4 derived drift (shares the `canApprove`-in-state root cause, likely next), #2 stuck
+`isApproving` (needs an approve-fails MSW handler), #3 unmount race (needs soft-nav repro; React 19
+has no unmount warning). Commits: scaffold+harness `6750a0c`, naive+red test `93c6021`, double-fire
+fix `f2ea522` (local only — not pushed). Phase 0 = `f88a12d`.
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -33,8 +38,8 @@ After each commit, update the **Current state** line above + the relevant index 
 ## Phase A - Naive `useState` + one async bug
 
 - [naive-usestate](logs/phase-a-naive-usestate.md) - **in progress** - 2026-06-13 - scaffold +
-  harness (`6750a0c`); user wired naive `useState` approve, all 4 bugs planted; Playwright + red
-  double-fire test committed pre-fix (`93c6021`). Next: user-led fix of bug #1 + `Prevention`.
+  harness (`6750a0c`); user wired naive `useState` approve, all 4 bugs planted; bug #1 double-fire
+  fixed with a synchronous `useRef` guard, e2e green, catalogued (`f2ea522`). Next: bugs #4/#2/#3.
 
 ## Reference artifact seeds (refined in Phase G)
 
@@ -49,3 +54,6 @@ After each commit, update the **Current state** line above + the relevant index 
   finished artifact.
 - `notes/claim-model.md` §4 - added the **roles vs permissions (ABAC)** open decision (settle
   at the Phase C/D check-in).
+- `notes/async-bug-catalog.md` - **started** - 2026-06-13 - entry **#1 double-click double-fire**
+  (render-bound guards lag a render → synchronous `useRef` guard; Prevention written by the user).
+  First real catalogue entry, not just a seed.
