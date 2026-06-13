@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase B in progress — claim detail refactored to `useReducer` + typed events.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase C in progress — §2 transition table hand-encoded + locked by tests.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -34,10 +34,14 @@ catalogued #3. All 4 Phase A bugs fixed, 4 e2e specs green, catalog #1–#4 (Pre
 5 scattered `useState` into ONE state object + a typed event union (`LOAD_*`/`APPROVE_*`) via
 `useReducer` (`app/claims/[id]/claimDetailReducer.ts`); user modelled State+Events, agent fixed two
 points (approve-fail → `'loaded'` not global `'error'`; dropped redundant `'approved'`). Double-fire
-ref guard + load AbortController retained. 4 e2e green (behaviour preserved). **Felt pain:** stuck-flag
-(#2) now structurally hard. **Next: continue Phase B** (e.g. list page? exhaustive switch is Phase D).
-Commits: Phase A `6750a0c`→`4b36ee9`; **Phase B step 1 `dd3b997`** (local only — not pushed). Phase 0
-= `f88a12d`. (Commits omit the `Co-Authored-By` trailer from 2026-06-13 per user preference.)
+ref guard + load AbortController retained. 4 e2e green. **Phase B done → Phase C started (the heart).**
+**Phase C step 1 DONE:** `domain/claim.transitions.ts` — the §2 `status × event` table encoded BY
+HAND (user; agent reviewed — all 16 transitions correct, illegality by absence), `nextStatus`/`canFire`
+helpers, legality-only (authorization-agnostic). **Vitest** added (`test:unit`); `claim.transitions.test.ts`
+is the test matrix (restates §2 independently — 19 tests green; "table = test matrix"). **Next: §4 ABAC
+guards (`claim.guards.ts`), then wiring.** Commits: Phase A `6750a0c`→`4b36ee9`, Phase B `dd3b997`,
+**Phase C step 1 `fbace3a`** (local only — not pushed). Phase 0 = `f88a12d`. (Commits omit the
+`Co-Authored-By` trailer from 2026-06-13 per user preference.)
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -58,9 +62,15 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Phase B - `useReducer` + typed events
 
-- [usereducer](logs/phase-b-usereducer.md) - **in progress** - 2026-06-13 - step 1: `/claims/[id]`
-  refactored from 5 `useState` to one state object + typed event union via `useReducer`
-  (`claimDetailReducer.ts`); 4 e2e green, behaviour preserved (`dd3b997`).
+- [usereducer](logs/phase-b-usereducer.md) - **done** - 2026-06-13 - `/claims/[id]` refactored from
+  5 `useState` to one state object + typed event union via `useReducer` (`claimDetailReducer.ts`);
+  4 e2e green, behaviour preserved (`dd3b997`).
+
+## Phase C - Manual transition table + guards
+
+- [transition-table](logs/phase-c-transition-table.md) - **in progress** - 2026-06-13 - step 1:
+  §2 `status × event` table hand-encoded in `domain/claim.transitions.ts` (all 16 correct), Vitest
+  added + test matrix locking it (19 tests green) (`fbace3a`). Next: §4 ABAC guards, then wiring.
 
 ## Reference artifact seeds (refined in Phase G)
 
