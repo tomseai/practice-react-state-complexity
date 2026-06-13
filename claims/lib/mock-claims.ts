@@ -1,8 +1,11 @@
 import type { Claim } from '@/domain/claim.types';
 
-// Seed claims for Phase A. A few sit in `under_review` with verified documents
-// and a cleared fraud check, so the approve transition is meaningful. Others are
-// scattered across the lifecycle to give the list view variety.
+// Seed claims. Each is now a discriminated-union variant (Phase D): it carries
+// exactly its status's companion data and nothing else. Snapshot model — past
+// timestamps like `submittedAt` are not retained once the claim moves on (none
+// of these seeds sit in `submitted`, so none carry it). A few sit in
+// `under_review` with verified documents + cleared fraud so the approve
+// transition is meaningful; the rest are scattered for list-view variety.
 //
 // Dates are fixed ISO strings (no Date.now()) so the seed is deterministic.
 export const seedClaims: Claim[] = [
@@ -13,10 +16,10 @@ export const seedClaims: Claim[] = [
     region: 'EU',
     amount: 1850,
     status: 'under_review',
+    reviewerId: 'reviewer-mara',
     documents: 'verified',
     fraudCheck: 'cleared',
     payment: 'not_started',
-    submittedAt: '2026-05-20T09:12:00.000Z',
     lastActivityAt: '2026-05-28T14:03:00.000Z',
   },
   {
@@ -26,10 +29,10 @@ export const seedClaims: Claim[] = [
     region: 'EU',
     amount: 12400,
     status: 'under_review',
+    reviewerId: 'reviewer-mara',
     documents: 'verified',
     fraudCheck: 'cleared',
     payment: 'not_started',
-    submittedAt: '2026-05-22T11:40:00.000Z',
     lastActivityAt: '2026-05-29T08:55:00.000Z',
   },
   {
@@ -39,10 +42,10 @@ export const seedClaims: Claim[] = [
     region: 'APAC',
     amount: 640,
     status: 'under_review',
+    reviewerId: 'reviewer-jin',
     documents: 'uploaded',
     fraudCheck: 'running',
     payment: 'not_started',
-    submittedAt: '2026-05-25T16:20:00.000Z',
     lastActivityAt: '2026-05-30T10:10:00.000Z',
   },
   {
@@ -55,7 +58,6 @@ export const seedClaims: Claim[] = [
     documents: 'uploaded',
     fraudCheck: 'idle',
     payment: 'not_started',
-    submittedAt: '2026-05-27T07:05:00.000Z',
     lastActivityAt: '2026-05-27T07:05:00.000Z',
   },
   {
@@ -68,7 +70,6 @@ export const seedClaims: Claim[] = [
     documents: 'missing',
     fraudCheck: 'idle',
     payment: 'not_started',
-    submittedAt: '2026-05-18T13:30:00.000Z',
     lastActivityAt: '2026-05-26T09:45:00.000Z',
   },
   {
@@ -78,12 +79,11 @@ export const seedClaims: Claim[] = [
     region: 'APAC',
     amount: 5400,
     status: 'approved',
+    approvedAt: '2026-05-24T15:22:00.000Z',
+    approvedBy: 'reviewer-mara',
     documents: 'verified',
     fraudCheck: 'cleared',
     payment: 'not_started',
-    submittedAt: '2026-05-15T10:00:00.000Z',
-    approvedAt: '2026-05-24T15:22:00.000Z',
-    approvedBy: 'reviewer-mara',
     lastActivityAt: '2026-05-24T15:22:00.000Z',
   },
   // Async-chaos fixture (bug #2): approvable in the UI, but its approve always
@@ -95,10 +95,10 @@ export const seedClaims: Claim[] = [
     region: 'EU',
     amount: 2750,
     status: 'under_review',
+    reviewerId: 'reviewer-mara',
     documents: 'verified',
     fraudCheck: 'cleared',
     payment: 'not_started',
-    submittedAt: '2026-05-21T10:00:00.000Z',
     lastActivityAt: '2026-05-29T09:00:00.000Z',
   },
   // Async-chaos fixture (bug #3): its GET is slow (2s, see SLOW_LOAD in
@@ -110,10 +110,10 @@ export const seedClaims: Claim[] = [
     region: 'APAC',
     amount: 4300,
     status: 'under_review',
+    reviewerId: 'reviewer-jin',
     documents: 'verified',
     fraudCheck: 'cleared',
     payment: 'not_started',
-    submittedAt: '2026-05-19T08:30:00.000Z',
     lastActivityAt: '2026-05-28T11:15:00.000Z',
   },
 ];

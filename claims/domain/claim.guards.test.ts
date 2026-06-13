@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Claim } from './claim.types';
+import type { Claim, ClaimBase, ClaimStatus } from './claim.types';
 import {
   type Actor,
   type Permission,
@@ -19,7 +19,11 @@ function actor(overrides: Partial<Actor> = {}): Actor {
   };
 }
 
-function claim(overrides: Partial<Claim> = {}): Claim {
+// Guards read only ClaimBase fields + status, so this factory builds a valid
+// default `under_review` variant and casts when a test overrides `status` to a
+// variant whose companion data is irrelevant to authorization. `as Claim` is
+// test-only sugar — never do this in app code, where the union must hold.
+function claim(overrides: Partial<ClaimBase> & { status?: ClaimStatus } = {}): Claim {
   return {
     id: 'CLM-1',
     claimantId: 'user-x',
@@ -27,12 +31,13 @@ function claim(overrides: Partial<Claim> = {}): Claim {
     region: 'EU',
     amount: 1_000,
     status: 'under_review',
+    reviewerId: 'reviewer-1',
     documents: 'verified',
     fraudCheck: 'cleared',
     payment: 'not_started',
     lastActivityAt: '2026-06-01T00:00:00.000Z',
     ...overrides,
-  };
+  } as Claim;
 }
 
 describe('canApprove (§4 ABAC)', () => {

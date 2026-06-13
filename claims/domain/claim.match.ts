@@ -1,4 +1,4 @@
-import { type Claim, assertNever } from './claim.model.draft';
+import { type Claim, assertNever } from './claim.types';
 
 // ── Worked example: exhaustive matching over the discriminated union ─────────
 // Two payoffs of the Phase D model show up here:

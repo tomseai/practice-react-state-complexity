@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Claim, ClaimBase } from './claim.model.draft';
+import type { Claim, ClaimBase } from './claim.types';
 import { summarizeClaim } from './claim.match';
 
 const BASE: ClaimBase = {

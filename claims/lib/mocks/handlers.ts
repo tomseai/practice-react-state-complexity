@@ -43,10 +43,24 @@ export const handlers = [
       return new HttpResponse(null, { status: 500 });
     }
 
-    claim.status = 'approved';
-    claim.approvedAt = '2026-06-04T12:00:00.000Z';
-    claim.approvedBy = 'reviewer-you';
-    claim.lastActivityAt = '2026-06-04T12:00:00.000Z';
-    return HttpResponse.json(claim);
+    // Phase D: the union forbids mutating fields onto the existing variant, so
+    // we build a NEW `approved` variant and swap it into the store. Approving
+    // implies verified evidence (#5) → documents become 'verified'.
+    const approved: Claim = {
+      id: claim.id,
+      claimantId: claim.claimantId,
+      claimantName: claim.claimantName,
+      region: claim.region,
+      amount: claim.amount,
+      fraudCheck: claim.fraudCheck,
+      payment: claim.payment,
+      documents: 'verified',
+      status: 'approved',
+      approvedAt: '2026-06-04T12:00:00.000Z',
+      approvedBy: 'reviewer-you',
+      lastActivityAt: '2026-06-04T12:00:00.000Z',
+    };
+    store[store.indexOf(claim)] = approved;
+    return HttpResponse.json(approved);
   }),
 ];

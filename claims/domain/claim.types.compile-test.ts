@@ -10,7 +10,7 @@
 // (filename is *.compile-test.ts, not *.test.ts).
 // ─────────────────────────────────────────────────────────────────────────
 
-import type { Claim, ClaimBase } from './claim.model.draft';
+import type { Claim, ClaimBase } from './claim.types';
 
 // Always-present fields, reused across constructions. Typed as ClaimBase so the
 // status-specific bits are what each case below is really testing.
