@@ -1,6 +1,10 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { getClaim, approveClaim } from '@/lib/api';
+import { ClaimDetailView } from '../_components/ClaimDetailView';
+import type { Claim } from '@/domain/claim.types';
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PHASE A EXERCISE — your seam. Wire this with NAIVE useState.              ║
@@ -38,18 +42,119 @@ import { useParams } from 'next/navigation';
 export default function ClaimDetailPage() {
   const params = useParams<{ id: string }>();
 
+  const [claim, setClaim] = useState<Claim | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [isApproving, setIsApproving] = useState<boolean>(false);
+  const [approveError, setApproveError] = useState<string | null>(null);
+  const [canApprove, setCanApprove] = useState<boolean>(false);
+
+  // 1. Load the claim
+  useEffect(() => {
+    if (!params?.id) return;
+
+    setIsLoading(true);
+    setLoadError(null);
+
+    getClaim(params.id)
+      .then((data) => {
+        setClaim(data);
+        // Naive: syncing canApprove synchronously from data
+        setCanApprove(data.status === 'under_review');
+        setIsLoading(false);
+      })
+      .catch((e: unknown) => {
+        setLoadError(e instanceof Error ? e.message : 'Failed to load claim');
+        setIsLoading(false);
+      });
+
+    // Intentionally omitting cleanup/active flags to trigger unmounted view bugs when navigating away mid-request
+  }, [params?.id]);
+
+  // 2. Handle approval
+  const handleApprove = () => {
+    if (!params?.id) return;
+
+    console.log('Approving claim', params.id);
+    setIsApproving(true);
+    setApproveError(null);
+
+    approveClaim(params.id)
+      .then((updatedClaim) => {
+        setClaim(updatedClaim);
+        setIsApproving(false);
+        // Intentionally buggy state-drift: forget to update canApprove state here!
+        // This will result in canApprove staying `true` even though the claim status is now `approved`.
+      })
+      .catch((e: unknown) => {
+        const errorMsg = e instanceof Error ? e.message : 'Failed to approve claim';
+        setApproveError(errorMsg);
+        // Intentionally buggy: forget to reset isApproving to false on error, so loading flag gets permanently stuck.
+      });
+  };
+
   return (
     <main style={{ maxWidth: 640, margin: '3rem auto', padding: '0 1rem' }}>
-      <p>
-        <a href="/claims">← all claims</a>
+      <p style={{ marginBottom: '1.5rem' }}>
+        <a href="/claims" style={{ color: '#0070f3', textDecoration: 'none' }}>
+          ← all claims
+        </a>
       </p>
-      <h1>
-        Claim <code>{params.id}</code>
-      </h1>
-      <p style={{ color: '#a60', background: '#fffbe6', padding: '0.75rem 1rem', borderRadius: 6 }}>
-        Phase A exercise stub. Implement the claim load + naive-useState approve transition here
-        (see the banner comment in this file).
-      </p>
+
+      {isLoading ? (
+        <p style={{ color: '#666' }}>Loading claim details…</p>
+      ) : loadError ? (
+        <div style={{ color: 'red', background: '#ffebeb', padding: '1rem', borderRadius: 4 }}>
+          <h3>Load Error</h3>
+          <p>{loadError}</p>
+        </div>
+      ) : claim ? (
+        <>
+          <ClaimDetailView
+            claim={claim}
+            actions={
+              <div style={{ display: 'grid', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                  <button
+                    onClick={handleApprove}
+                    disabled={!canApprove}
+                    style={{
+                      padding: '0.6rem 1.2rem',
+                      backgroundColor: canApprove ? '#0070f3' : '#ccc',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '4px',
+                      cursor: canApprove ? 'pointer' : 'not-allowed',
+                      fontWeight: 'bold',
+                    }}
+                  >
+                    Approve
+                  </button>
+
+                  <span style={{ color: '#666', fontSize: '0.9rem' }}>
+                    Can Approve State: <code style={{ fontWeight: 'bold' }}>{canApprove.toString()}</code>
+                  </span>
+                </div>
+
+                {isApproving ? (
+                  <p style={{ margin: 0, color: '#f39c12', fontWeight: '500' }}>
+                    ⏳ Approving claim... (2s simulated delay)
+                  </p>
+                ) : null}
+
+                {approveError ? (
+                  <p style={{ margin: 0, color: 'red', fontWeight: 'bold' }}>
+                    ❌ Error: {approveError}
+                  </p>
+                ) : null}
+              </div>
+            }
+          />
+        </>
+      ) : (
+        <p>No claim data found.</p>
+      )}
     </main>
   );
 }
