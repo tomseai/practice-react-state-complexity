@@ -1,6 +1,6 @@
 # Phase E - XState v5
 
-Status: in progress (2026-06-13) — E1 done (backbone machine, faithful port); guards next
+Status: in progress (2026-06-13) — E1 (backbone) + E2 (guards) done; parallel sub-states (E3) next
 Started: 2026-06-13
 
 ## Goal (from plan)
@@ -57,9 +57,39 @@ snapshot) where the table needed helper calls.
 
 Commit E1 = `11dfe2e`.
 
+## Step E2 — Guards (full canPerform fidelity) (done, 2026-06-13)
+
+Modelling fork (user, earlier): claim + actor live in the machine **`context`** (option A), so
+guards read `context`. The machine STATE stays authoritative for the backbone status;
+`context.claim.status` is data the guards don't read.
+
+`domain/claim.machine.ts` — `setup({ types: { context, input }, guards })` registers the SAME pure
+predicates from Phase C (`claim.guards.ts`) as named XState guards; `createMachine({ context:
+({ input }) => input })` takes the claim+actor as input. Guard routing mirrors `canPerform` exactly:
+
+- `APPROVE → canApprove`, `REJECT → canReject` (attribute-rich; agent wired APPROVE as the worked
+  example, **user wired the four REJECT** transitions).
+- The 7 actor-driven permission-only events (`SUBMIT`/`START_TRIAGE`/`REQUEST_INFO`/`PROVIDE_INFO`/
+  `START_REVIEW`/`CLOSE`/`REOPEN`, 10 transitions) → one **shared `hasPermission` guard** that reads
+  `event.type` and checks the §4 required permission (user opted for full fidelity).
+- `MARK_PAID` → **NO guard**. It's a system/webhook event, not actor-driven;
+  `hasPermission(actor,'MARK_PAID')` is always false, so guarding it would block the webhook
+  forever. Authority for a system event lives at the ingestion boundary (who may POST it), not on an
+  actor permission — a genuinely different authority model from actor events. Banked lesson.
+
+`domain/claim.machine.test.ts` — the faithful-port (legality) test now runs under an all-guards-pass
+context (a fully-permissioned, in-region, in-limit, fraud-cleared, non-self actor), so the pure
+transition graph still verifies machine ≡ table. Added a guard-BLOCKING describe: no `claim:submit` →
+SUBMIT no-ops; out-of-region / over-limit → APPROVE no-ops; no `claim:reject` → REJECT no-ops; and
+MARK_PAID fires even for an actor with NO permissions (proving it's ungated). **53 unit green** (48 →
++5); `tsc` clean.
+
+Commit E2 = `5675121`.
+
 ## Next
 
-E2 — bring the ABAC guards into the machine (guards on transitions), and model side effects
-as entry/exit actions vs. invoked effects; discuss actions-vs-effects.
+E3 — parallel sub-states (§3: documents / payment / fraud_check as parallel regions). This is where
+the hand-rolled table can't compete: it would need a separate table per axis + manual coordination of
+the "three clocks". Then E4 history/temporal/actors, E5 visualize/simulate, E6 (optional) UI wiring.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).

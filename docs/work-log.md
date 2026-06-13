@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase E in progress — E1 (backbone XState v5 machine, faithful port of §2, proven machine ≡ table) done; guards (E2) next.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase E in progress — E1 (backbone machine, machine ≡ §2 table) + E2 (guards, full canPerform fidelity in the machine) done; parallel sub-states (E3) next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -89,7 +89,14 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   — test transitions via `createActor(machine,{snapshot: machine.resolveState({value})}).start()`. **E1
   takeaway:** for pure legality on a single backbone, XState ≈ the hand table (a wash, even heavier) — the
   honest `xstate-when-not-to` point; value appears with guards (E2) + parallel sub-states (E3) + viz. Commit
-  E1 = `11dfe2e`.
+  E1 = `11dfe2e`. **E2 DONE — guards (full `canPerform` fidelity in the machine).** Modelling fork:
+  claim+actor in machine `context` (option A). `setup({ types:{context,input}, guards })` registers the
+  SAME Phase C predicates; routing mirrors `canPerform`: APPROVE→canApprove, REJECT→canReject (agent
+  wired APPROVE, **user wired the 4 REJECTs**), the 7 permission-only events → one shared `hasPermission`
+  guard reading `event.type`; **`MARK_PAID` ungated** (system/webhook — actor authority lives at the
+  ingestion boundary, not a permission). Faithful-port test now runs under an all-pass context (graph
+  intact) + a guard-BLOCKING describe (out-of-region/over-limit/missing-permission no-op; MARK_PAID
+  fires with no permissions). 53 unit green, `tsc` clean. Commit E2 = `5675121`.
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -134,7 +141,9 @@ After each commit, update the **Current state** line above + the relevant index 
 - [xstate](logs/phase-e-xstate.md) - **in progress** - 2026-06-13 - E1 done: backbone machine
   (`claim.machine.ts`, XState v5 `setup`/`createMachine`, user ported 7/10 states) + faithful-port
   test (`claim.machine.test.ts`, machine ≡ §2 table). 48 unit green. Takeaway: at pure legality XState ≈
-  the hand table; value comes with guards (E2) + parallel sub-states (E3). Commit `11dfe2e`. Next: E2 guards.
+  the hand table; value comes with guards (E2) + parallel sub-states (E3). Commit `11dfe2e`. E2 done:
+  guards mirror `canPerform` in the machine (canApprove/canReject + shared `hasPermission`; MARK_PAID
+  ungated as a system event); 53 unit green, commit `5675121`. Next: E3 parallel sub-states.
 
 ## Reference artifact seeds (refined in Phase G)
 
