@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase C complete — transition table + ABAC guards + wiring. Phase D next.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase D in progress — step 1 (discriminated-union model + exhaustive matcher + compile-time lock) done; migration of consumers next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -52,6 +52,23 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   exhaustive `switch`/`never`). Commits: Phase A `6750a0c`→`4b36ee9`, Phase B `dd3b997`, Phase C
   `fbace3a`/`c2ab5dd`/`5664b36`/**`4b6e70f`** (+ chore `78135e5` Prettier) (local only — not pushed).
   Phase 0 = `f88a12d`. (Commits omit the `Co-Authored-By` trailer from 2026-06-13 per user preference.)
+  **Phase C/D check-in passed → Phase D started.** **Phase D step 1 DONE — discriminated-union
+  model + exhaustive matcher + compile-time lock** (drafted separately so flat-`Claim` consumers
+  keep compiling until migration). Drill Mode: agent scaffolded `ClaimBase` + `ClaimStatusVariant`
+  mechanism + 2 worked variants (`draft`/`approved`); **user modelled the other 8**, reviewed
+  cell-by-cell vs §6. `domain/claim.model.draft.ts`: base holds identity + the §3 parallel axes
+  (orthogonal — the 10×4×4×4 product is NOT enumerated); each status variant carries only its
+  state-exclusive companion data; narrowing only where always-true (`approved`→`documents:'verified'`
+  #5, `paid`→`payment:'paid'`); `reviewerId` #7, `closeReason`/`closedAt` #8, `reopenReason`/`reopenedAt`
+  #10, `approvedAt`/`approvedBy` #1, etc. Lessons: variant = discriminant + state-exclusive only (no
+  base duplication); **over-constraining is a bug too** (user's first `under_review` pinned
+  `documents:'uploaded'`, forbidding legit verified/rejected docs); self-review stays a GUARD.
+  `claim.match.ts` (`summarizeClaim`, exhaustive `switch`/`assertNever`) + `claim.types.compile-test.ts`
+  (type-level test matrix — five `@ts-expect-error` lines lock #1/#5/#7/#8/#10 as unconstructable;
+  verified by `tsc`, excluded from vitest) + `claim.match.test.ts`. **45 unit + 4 e2e green; `tsc`
+  clean (locks firing).** Commit Phase D step 1 = `4553202`. **Next: migration** — fold union into
+  `claim.types.ts` (delete flat interface), migrate `mock-claims`/handlers/`ClaimDetailView`(exhaustive
+  switch)/guard-test factory; `guards.ts`/`transitions.ts` unchanged (base + status only).
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -81,6 +98,14 @@ After each commit, update the **Current state** line above + the relevant index 
 - [transition-table](logs/phase-c-transition-table.md) - **done** - 2026-06-13 - §2 table
   (`claim.transitions.ts`, `fbace3a`) + ABAC guards (`claim.guards.ts`, `c2ab5dd`/`5664b36`) +
   `canPerform` wiring into the Approve button (`4b6e70f`). 42 unit + 4 e2e green. Next: Phase D.
+
+## Phase D - Discriminated unions
+
+- [discriminated-unions](logs/phase-d-discriminated-unions.md) - **in progress** - 2026-06-13 -
+  step 1 done: discriminated-union `Claim` model (`claim.model.draft.ts`, user-modelled 8/10
+  variants) + exhaustive matcher (`claim.match.ts`) + compile-time lock (`claim.types.compile-test.ts`,
+  §6 #1/#5/#7/#8/#10 unconstructable). 45 unit + 4 e2e green, `tsc` clean. Commit `4553202`. Next:
+  migrate consumers + fold into `claim.types.ts`.
 
 ## Reference artifact seeds (refined in Phase G)
 
