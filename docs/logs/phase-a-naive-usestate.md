@@ -1,6 +1,6 @@
 # Phase A - Naive `useState` + one async bug
 
-Status: in progress
+Status: done (2026-06-13) — all 4 bugs fixed + catalogued; check-in passed → Phase B
 Started: 2026-06-04
 
 ## Goal (from plan)
