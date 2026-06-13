@@ -147,6 +147,11 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Reference artifact seeds (refined in Phase G)
 
+- `notes/state-kinds-synthesis.md` - **seed** - 2026-06-13 - user-requested CAPSTONE for Phase G:
+  one "conclusion" doc — kinds of state · how they evolve (A→E) · when each pays off · which states
+  to keep separate / never mix. Outlined as 4 sections + cross-links to the four artifacts; filled in
+  Phase G once E3–F give the parallel/async evidence. Recorded as the Phase G centerpiece in the plan.
+
 - `notes/xstate-when-not-to.md` - **seed** - 2026-06-01 - store-vs-machine distinction +
   themes captured from a discussion of recent @DavidKPiano tweets (.can / schemas / agents /
   workflows-as-data / Gherkin=FSM). Now also notes event-level `.can()` vs field-level

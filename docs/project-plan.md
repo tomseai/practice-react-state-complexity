@@ -254,7 +254,11 @@ Each phase ends with a check-in before the next begins. No preemptive steps.
   timeout + retry, concurrent-edit reject, out-of-order webhook, session expiry, offline divergence,
   two-tab writes). Each = MSW handler + Playwright test + machine response. Catalogue in `async-bug-catalog.md`.
 - **Phase G — Distillation (~3-5 days).** Refine the four artifact docs into publishable reference
-  material. Not a "find more bugs" phase.
+  material. Not a "find more bugs" phase. **Centerpiece: the capstone synthesis
+  `notes/state-kinds-synthesis.md`** (seeded 2026-06-13) — one "conclusion" doc tying it all
+  together: the *kinds* of state, *how they evolve* (the A→E arc), *when each pays off*, and *which
+  states to keep separate / never mix*. It is the "start here" overview that links down into the
+  four deeper artifacts.
 
 ---
 
