@@ -13,8 +13,12 @@ export function listClaims(): Promise<Claim[]> {
   return fetch('/api/claims').then((r) => asJson<Claim[]>(r));
 }
 
-export function getClaim(id: string): Promise<Claim> {
-  return fetch(`/api/claims/${id}`).then((r) => asJson<Claim>(r));
+export function getClaim(id: string, signal?: AbortSignal): Promise<Claim> {
+  // `signal ? … : undefined` (not `{ signal }`) so we never pass an explicit
+  // `undefined` — exactOptionalPropertyTypes rejects that on RequestInit.signal.
+  return fetch(`/api/claims/${id}`, signal ? { signal } : undefined).then((r) =>
+    asJson<Claim>(r),
+  );
 }
 
 /** Approve transition — resolves after the handler's 2s delay. */

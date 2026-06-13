@@ -53,24 +53,28 @@ export default function ClaimDetailPage() {
   // mutated immediately (no render needed), so a rapid double-click sees it.
   const approveInFlight = useRef(false);
 
-  // 1. Load the claim
+  // 1. Load the claim. Aborts the in-flight request on id change / unmount so a
+  //    stale result can't land (#3 hygiene). Silent here today — Next remounts
+  //    this page on a param change — but correct, and it avoids a wasted request.
   useEffect(() => {
     if (!params?.id) return;
 
+    const controller = new AbortController();
     setIsLoading(true);
     setLoadError(null);
 
-    getClaim(params.id)
+    getClaim(params.id, controller.signal)
       .then((data) => {
         setClaim(data);
         setIsLoading(false);
       })
       .catch((e: unknown) => {
+        if (controller.signal.aborted) return; // superseded — not a real error
         setLoadError(e instanceof Error ? e.message : 'Failed to load claim');
         setIsLoading(false);
       });
 
-    // Intentionally omitting cleanup/active flags to trigger unmounted view bugs when navigating away mid-request
+    return () => controller.abort();
   }, [params?.id]);
 
   // 2. Handle approval — guarded against double-fire with the synchronous ref.

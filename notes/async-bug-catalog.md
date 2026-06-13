@@ -72,6 +72,47 @@
 
 ---
 
+## #3 — Stale async result overwrites a newer one (load race)
+
+- **Context:** an effect fires an async request keyed on some input (`selectedId`, a route param, a
+  search query) and that input can change before the request resolves.
+- **Symptom:** a slower *earlier* request resolves *after* a newer one and overwrites it — the UI
+  shows data that doesn't match the current selection ("last response wins" instead of "last request
+  wins"). The degenerate case is a `setState` on an already-unmounted component.
+- **Repro:** `claims/e2e/stale-load-race.spec.ts` + the `/gallery/stale-load-race` panel — select the
+  slow claim, then immediately the fast one; the stale slow result clobbers the fast one ~2s later.
+- **Stack note (important):** the `/claims/[id]` *route* page does NOT show this via navigation —
+  Next App Router **remounts** the page on a param change, so the stale result lands on a dead
+  instance and is silently ignored (React 19 also dropped the "setState on unmounted" warning). The
+  visible, testable form needs a component that **stays mounted** while its target changes
+  (master-detail / search-as-you-type). Add the cleanup anyway: it's correct and saves a request.
+- **Fix pattern:** in the effect, either **cancel** the request on cleanup (`AbortController`) or
+  **ignore** a superseded result (an `active` flag):
+  ```ts
+  // cancel (also frees the network)
+  useEffect(() => {
+    const c = new AbortController();
+    load(id, c.signal).then(setData).catch(() => {});
+    return () => c.abort();
+  }, [id]);
+
+  // or ignore (simpler when the request isn't cancellable)
+  useEffect(() => {
+    let active = true;
+    load(id).then((d) => { if (active) setData(d); });
+    return () => { active = false; };
+  }, [id]);
+  ```
+- **Transferable note:** every keyed async-in-effect — autocomplete, tabs, pagination, a detail
+  panel driven by a selection. Don't conflate "the request came back" with "the request I still want
+  came back."
+- **Prevention:** apply an async result to state only if it's still current. When an effect re-fires
+  (or the component unmounts) before the request resolves, cancel it (`AbortController`) or ignore its
+  result (an `active` flag in cleanup) — otherwise a slower earlier response overwrites a newer one
+  (last-response-wins instead of last-request-wins).
+
+---
+
 ## #4 — Derived state stored in `useState` drifts
 
 - **Context:** a value fully determined by other state (here `canApprove`, derived from

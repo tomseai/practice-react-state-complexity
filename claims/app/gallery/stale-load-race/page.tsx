@@ -16,8 +16,10 @@ import type { Claim } from '@/domain/claim.types';
 // ║  ~2s later the stale slow response overwrites it — "Loaded" no longer      ║
 // ║  matches "Selected".                                                       ║
 // ║                                                                            ║
-// ║  USER SEAM (#3): the load effect below has NO cleanup. Fix it so a stale   ║
-// ║  result is ignored — an `active` flag in the cleanup, or an AbortController.║
+// ║  FIX (#3): the load effect aborts the in-flight request on the next select ║
+// ║  (or unmount) via an AbortController, so a stale result never lands. An     ║
+// ║  `active` flag in the cleanup is the lighter alternative (ignores, not      ║
+// ║  cancels).                                                                 ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 const SLOW = 'CLM-9001'; // 2s GET (SLOW_LOAD in lib/mocks/handlers.ts)
@@ -29,11 +31,14 @@ export default function StaleLoadRacePage() {
 
   useEffect(() => {
     if (!selectedId) return;
-    // BUG #3: no cleanup. If an earlier (slow) request is still in flight when
-    // selectedId changes, its result still arrives and overwrites the newer one.
-    getClaim(selectedId)
+    // Fix #3: abort the in-flight request when selectedId changes (or on unmount).
+    // The superseded request rejects with an AbortError (swallowed below), so a
+    // stale result can never call setLoaded.
+    const controller = new AbortController();
+    getClaim(selectedId, controller.signal)
       .then((c) => setLoaded(c))
       .catch(() => {});
+    return () => controller.abort();
   }, [selectedId]);
 
   return (
