@@ -11,6 +11,10 @@ function findClaim(rawId: string | readonly string[] | undefined): Claim | undef
   return store.find((c) => c.id === id);
 }
 
+// Async-chaos fixture for bug #2: approving these claims always fails (500),
+// after the usual 2s delay. Lets us exercise the error path deterministically.
+const APPROVE_FAILS = new Set(['CLM-5500']);
+
 export const handlers = [
   http.get('/api/claims', () => HttpResponse.json(store)),
 
@@ -28,6 +32,11 @@ export const handlers = [
     await delay(2000);
     const claim = findClaim(params.id);
     if (!claim) return new HttpResponse(null, { status: 404 });
+
+    // Bug #2 fixture: a slow request that fails server-side.
+    if (APPROVE_FAILS.has(claim.id)) {
+      return new HttpResponse(null, { status: 500 });
+    }
 
     claim.status = 'approved';
     claim.approvedAt = '2026-06-04T12:00:00.000Z';

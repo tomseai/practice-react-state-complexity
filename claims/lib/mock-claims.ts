@@ -86,6 +86,21 @@ export const seedClaims: Claim[] = [
     approvedBy: 'reviewer-mara',
     lastActivityAt: '2026-05-24T15:22:00.000Z',
   },
+  // Async-chaos fixture (bug #2): approvable in the UI, but its approve always
+  // fails server-side (see APPROVE_FAILS in lib/mocks/handlers.ts).
+  {
+    id: 'CLM-5500',
+    claimantId: 'user-gus',
+    claimantName: 'Gus Meyer',
+    region: 'EU',
+    amount: 2750,
+    status: 'under_review',
+    documents: 'verified',
+    fraudCheck: 'cleared',
+    payment: 'not_started',
+    submittedAt: '2026-05-21T10:00:00.000Z',
+    lastActivityAt: '2026-05-29T09:00:00.000Z',
+  },
 ];
 
 /** A fresh deep copy of the seed — handlers mutate their own store, not this. */
