@@ -1,73 +1,102 @@
 import { setup } from 'xstate';
 import type { ClaimEventType } from './claim.transitions';
+import type { Claim } from './claim.types';
+import { type Actor, canApprove, canReject, hasPermission } from './claim.guards';
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
-// ║  PHASE E — the same backbone state machine, now in XState v5.               ║
+// ║  PHASE E — the backbone state machine in XState v5.                         ║
 // ╠══════════════════════════════════════════════════════════════════════════╣
-// ║  Phase C encoded §2 as a hand-rolled table (claim.transitions.ts) + helpers ║
-// ║  (nextStatus / canFire). Here we express the SAME thing declaratively and   ║
-// ║  compare. Step 1 is LEGALITY ONLY — no guards, no actions, no parallel      ║
-// ║  sub-states yet (those are steps 2–3), exactly mirroring how the table      ║
-// ║  started authorization-agnostic.                                            ║
+// ║  E1 (done): legality only — `on` maps event → target; an event absent from  ║
+// ║  a state's `on` is ignored ("illegality by absence", = the table's empty    ║
+// ║  cells). claim.machine.test.ts proves machine ≡ the §2 table.               ║
 // ║                                                                            ║
-// ║  XState v5 idiom:                                                          ║
-// ║   - `setup({ types })` pins the event vocabulary (reused from §2's          ║
-// ║     ClaimEventType) and is where guards/actions will be registered later.   ║
-// ║   - `createMachine({ initial, states })` lists the states; each state's     ║
-// ║     `on` maps an event type → a target state. An event absent from a        ║
-// ║     state's `on` is simply ignored — that is XState's "illegality by        ║
-// ║     absence", the same principle as the table's missing cells.              ║
+// ║  E2 (here): GUARDS — the full ABAC layer from Phase C (canPerform), now as  ║
+// ║  XState `guard`s. The machine needs CONTEXT: bare status can't decide        ║
+// ║  authority, so the claim + actor ride along in `context` (option A). The     ║
+// ║  machine STATE is authoritative for the backbone status; `context.claim.     ║
+// ║  status` is just data the guards don't read.                                ║
 // ║                                                                            ║
-// ║  YOUR MODELLING TASK: port the remaining 7 states from claim-model.md §2    ║
-// ║  (and claim.transitions.ts) into `states` below. The 3 worked examples      ║
-// ║  show the shape; finish triage's siblings through reopened.                 ║
+// ║  Guard routing mirrors canPerform exactly:                                  ║
+// ║   - APPROVE / REJECT → the attribute-rich predicates canApprove / canReject  ║
+// ║     (which already include the permission check).                            ║
+// ║   - the actor-driven permission-only events → one shared `hasPermission`     ║
+// ║     guard that reads `event.type` and checks the required permission.        ║
+// ║   - MARK_PAID → NO guard. It is a system/webhook event, not actor-driven;    ║
+// ║     hasPermission(actor,'MARK_PAID') is always false (no actor permission),  ║
+// ║     so guarding it would block the webhook forever. Authority for a system   ║
+// ║     event lives at the ingestion boundary (who may POST it), not on an       ║
+// ║     actor permission — so the transition itself stays open.                  ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
+
+export type ClaimContext = {
+  claim: Claim;
+  actor: Actor;
+};
 
 export const claimMachine = setup({
   types: {
-    // Same 10 backbone events as §2. `{ type: ClaimEventType }` gives every event
-    // its discriminant; payloads (actor, reviewerId, …) get added in step 2 when
-    // guards/actions need them.
+    context: {} as ClaimContext,
+    input: {} as ClaimContext, // provided at createActor(machine, { input })
     events: {} as { type: ClaimEventType },
+  },
+  guards: {
+    // The SAME pure predicates from Phase C (claim.guards.ts), now wired as named
+    // XState guards. A transition with a failing guard simply does not fire — the
+    // same outcome as an illegal-by-status event.
+    canApprove: ({ context }) => canApprove(context.actor, context.claim),
+    canReject: ({ context }) => canReject(context.actor, context.claim),
+    // Shared across every actor-driven permission-only event: read which event
+    // fired and check the actor holds its required permission (§4 map).
+    hasPermission: ({ context, event }) => hasPermission(context.actor, event.type),
   },
 }).createMachine({
   id: 'claim',
+  context: ({ input }) => input,
   initial: 'draft',
   states: {
-    // ── WORKED EXAMPLE 1 — single legal exit ────────────────────────────────
     draft: {
-      on: { SUBMIT: 'submitted' },
+      on: { SUBMIT: { target: 'submitted', guard: 'hasPermission' } },
     },
-
-    // ── WORKED EXAMPLE 2 — single legal exit ────────────────────────────────
     submitted: {
-      on: { START_TRIAGE: 'triage' },
+      on: { START_TRIAGE: { target: 'triage', guard: 'hasPermission' } },
     },
-
-    // ── WORKED EXAMPLE 3 — fan-out (several legal events from one state) ─────
     triage: {
       on: {
-        REQUEST_INFO: 'needs_info',
-        START_REVIEW: 'under_review',
-        REJECT: 'rejected',
+        REQUEST_INFO: { target: 'needs_info', guard: 'hasPermission' },
+        START_REVIEW: { target: 'under_review', guard: 'hasPermission' },
+        REJECT: { target: 'rejected', guard: 'canReject' },
       },
     },
-    needs_info: { on: { PROVIDE_INFO: 'triage', REJECT: 'rejected' } },
+    needs_info: {
+      on: {
+        PROVIDE_INFO: { target: 'triage', guard: 'hasPermission' },
+        REJECT: { target: 'rejected', guard: 'canReject' },
+      },
+    },
     under_review: {
       on: {
-        REQUEST_INFO: 'needs_info',
-        APPROVE: 'approved',
-        REJECT: 'rejected',
+        REQUEST_INFO: { target: 'needs_info', guard: 'hasPermission' },
+        // Attribute-rich: APPROVE is legal from under_review AND fires only if
+        // canApprove holds (permission + limit + region + fraud cleared + non-self).
+        APPROVE: { target: 'approved', guard: 'canApprove' },
+        REJECT: { target: 'rejected', guard: 'canReject' },
       },
     },
+    // System event — no actor guard (see header).
     approved: { on: { MARK_PAID: 'paid' } },
-    paid: { on: { CLOSE: 'closed' } },
-    rejected: { on: { CLOSE: 'closed' } },
-    closed: { on: { REOPEN: 'reopened' } },
+    paid: {
+      on: { CLOSE: { target: 'closed', guard: 'hasPermission' } },
+    },
+    rejected: {
+      on: { CLOSE: { target: 'closed', guard: 'hasPermission' } },
+    },
+    closed: {
+      on: { REOPEN: { target: 'reopened', guard: 'hasPermission' } },
+    },
     reopened: {
       on: {
-        START_REVIEW: 'under_review',
-        REJECT: 'rejected',
+        START_REVIEW: { target: 'under_review', guard: 'hasPermission' },
+        REJECT: { target: 'rejected', guard: 'canReject' },
       },
     },
   },
