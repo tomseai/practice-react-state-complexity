@@ -95,16 +95,30 @@ beats React's re-render and the handler reads a stale `isApproving`. Robust fix 
 **synchronous `useRef` in-flight guard** (check-and-set before the request, release in `finally`);
 `disabled` kept for UX only. Test tightened to a synchronous double-click (`page.evaluate`) to
 isolate #1 from #4 — **GREEN**. User wrote the `Prevention` line; catalogued as
-`notes/async-bug-catalog.md` #1. Fix commit `main` `f2ea522`.
+`notes/async-bug-catalog.md` #1. Fix commit `main` `f6ef6e8`.
 
 Key lesson banked: render-bound guards (`disabled`, state reads in a handler) lag a render behind;
 only a ref mutates synchronously. `useState` = what gets drawn; `useRef` = remembered-but-not-drawn.
 
+## Step 4 — Bug #4 derived drift: compute, don't store (done, 2026-06-13)
+
+User first patched with `setCanApprove(false)` on approve — works for the one transition, but it's
+symptom-level: `canApprove` stored in `useState` is a second source of truth that needs a manual
+sync at every status change (load + approve already; reject/reopen/refetch would each need one more).
+Refactored to **compute during render**: deleted the `canApprove` state + both setters, added
+`const canApprove = claim?.status === 'under_review' && !isApproving;`, simplified to
+`disabled={!canApprove}`. Drift is now impossible by construction.
+
+Key lesson banked: **derived value ≠ state.** In React, derived state is a plain `const` computed in
+the render body (the component re-runs each render); no hook/setter. "If you can compute it from
+existing state, it isn't state." Regression test `e2e/approve-drift.spec.ts` (approve → button
+disabled) — GREEN. User wrote the `Prevention`; catalogued as `async-bug-catalog.md` #4. Commit `7e173ad`.
+
 ## Open / next (USER seam)
 
-- Commits: scaffold+harness `6750a0c`, naive impl + red test `93c6021`, **double-fire fix `f2ea522`**
-  (all local only — not pushed). `.claude/` gitignored. DB (SQLite + Drizzle) still deferred — Phase A
-  runs on the in-memory MSW store; wire DB only when persistence is actually needed.
-- **Remaining Phase A bugs:** #4 drift (shares the `canApprove`-in-state root cause — likely next),
-  #2 stuck flag (needs an approve-fails MSW handler to trigger), #3 unmount race (needs a soft-nav
-  repro; React 19 has no unmount warning).
+- Commits: scaffold+harness `6750a0c`, naive + red test `93c6021`, double-fire fix `f6ef6e8`,
+  **derived-drift fix `7e173ad`** (all local only — not pushed). `.claude/` gitignored. DB (SQLite +
+  Drizzle) still deferred — Phase A runs on the in-memory MSW store; wire DB only when needed.
+- **Remaining Phase A bugs:** #2 stuck `isApproving` (needs an approve-fails MSW handler to trigger),
+  #3 unmount race (needs a soft-nav repro; React 19 has no unmount warning).
+- Note: from 2026-06-13, commits omit the `Co-Authored-By` trailer (user preference).
