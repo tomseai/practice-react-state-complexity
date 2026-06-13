@@ -5,6 +5,7 @@ import {
   type Permission,
   canApprove,
   canReject,
+  canPerform,
   hasPermission,
 } from './claim.guards';
 
@@ -104,5 +105,37 @@ describe('hasPermission', () => {
 
   it('is false for MARK_PAID — a system/webhook event with no actor permission', () => {
     expect(hasPermission(actor(), 'MARK_PAID')).toBe(false);
+  });
+});
+
+describe('canPerform (legality AND authorization)', () => {
+  it('allows a legal, authorized APPROVE (under_review + cleared + in scope)', () => {
+    expect(canPerform(actor(), claim({ status: 'under_review' }), 'APPROVE')).toBe(true);
+  });
+
+  it('blocks an illegal APPROVE even when the actor is authorized (draft)', () => {
+    expect(canPerform(actor(), claim({ status: 'draft' }), 'APPROVE')).toBe(false);
+  });
+
+  it('blocks an authorized but out-of-region APPROVE', () => {
+    expect(canPerform(actor(), claim({ status: 'under_review', region: 'US' }), 'APPROVE')).toBe(false);
+  });
+
+  it('routes REJECT to canReject (legal + authorized)', () => {
+    expect(canPerform(actor(), claim({ status: 'under_review' }), 'REJECT')).toBe(true);
+  });
+
+  it('allows a permission-only event when legal + permitted (REQUEST_INFO)', () => {
+    const handler = actor({ permissions: new Set<Permission>(['claim:request_info']) });
+    expect(canPerform(handler, claim({ status: 'under_review' }), 'REQUEST_INFO')).toBe(true);
+  });
+
+  it('blocks a permission-only event when the actor lacks that permission', () => {
+    // default actor() holds approve/reject only — not request_info
+    expect(canPerform(actor(), claim({ status: 'under_review' }), 'REQUEST_INFO')).toBe(false);
+  });
+
+  it('blocks MARK_PAID — legal from approved, but no actor holds its permission', () => {
+    expect(canPerform(actor(), claim({ status: 'approved' }), 'MARK_PAID')).toBe(false);
   });
 });

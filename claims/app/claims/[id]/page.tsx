@@ -3,13 +3,15 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { getClaim, approveClaim } from '@/lib/api';
+import { canPerform } from '@/domain/claim.guards';
+import { CURRENT_ACTOR } from '@/lib/current-actor';
 import { ClaimDetailView } from '../_components/ClaimDetailView';
 import { claimDetailReducer, initialClaimDetailState } from './claimDetailReducer';
 
-// Phase B: the scattered Phase A useState (claim / isLoading / loadError /
-// isApproving / approveError) is now ONE state object driven by typed events via
-// useReducer (see claimDetailReducer.ts). The component does the async work and
-// dispatches events describing what happened; the reducer maps them to state.
+// Phase B: one state object + typed events via useReducer (claimDetailReducer.ts).
+// Phase C wiring: whether Approve is allowed is now a real DOMAIN decision —
+// legal transition (table) AND authorized actor (ABAC guard) — via canPerform,
+// not an ad-hoc status string in the component.
 export default function ClaimDetailPage() {
   const params = useParams<{ id: string }>();
 
@@ -39,9 +41,15 @@ export default function ClaimDetailPage() {
     return () => controller.abort();
   }, [params?.id]);
 
+  // Derived, not stored: legality (transition table) AND authorization (ABAC
+  // guard), plus "not already in flight". The single source of truth is the
+  // loaded claim + the reducer status.
+  const isApproving = state.status === 'approving';
+  const canApprove =
+    state.claim != null && !isApproving && canPerform(CURRENT_ACTOR, state.claim, 'APPROVE');
+
   const handleApprove = () => {
-    if (!params?.id) return;
-    if (approveInFlight.current) return;
+    if (!params?.id || !canApprove || approveInFlight.current) return;
     approveInFlight.current = true;
 
     dispatch({ type: 'APPROVE_REQUESTED' });
@@ -58,11 +66,6 @@ export default function ClaimDetailPage() {
         approveInFlight.current = false;
       });
   };
-
-  // Derived, not stored (still compute-don't-store): single source of truth is
-  // the loaded claim + the reducer status.
-  const isApproving = state.status === 'approving';
-  const canApprove = state.claim?.status === 'under_review' && !isApproving;
 
   return (
     <main style={{ maxWidth: 640, margin: '3rem auto', padding: '0 1rem' }}>
@@ -102,7 +105,7 @@ export default function ClaimDetailPage() {
                 </button>
 
                 <span style={{ color: '#666', fontSize: '0.9rem' }}>
-                  Can Approve State: <code style={{ fontWeight: 'bold' }}>{canApprove.toString()}</code>
+                  Can Approve: <code style={{ fontWeight: 'bold' }}>{canApprove.toString()}</code>
                 </span>
               </div>
 
