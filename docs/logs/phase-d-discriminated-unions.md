@@ -1,6 +1,6 @@
 # Phase D - Discriminated unions
 
-Status: in progress (2026-06-13) — step 1 done (model + matcher + lock); migration next
+Status: done (2026-06-13) — model + matcher + lock + migration; check-in → Phase E
 Started: 2026-06-13
 
 ## Goal (from plan)
@@ -67,13 +67,46 @@ read after narrowing, all 10 statuses sampled. **45 unit tests total green** (42
 
 Commit: `4553202` (model + matcher + lock; not yet wired — app still on flat Claim).
 
-## Step 2 — Migration (next)
+## Step 2 — Migration (done, 2026-06-13)
 
-Fold the union into `claim.types.ts` (delete the flat `interface Claim`); migrate
-consumers: `lib/mock-claims.ts` seeds → variant shapes (biggest piece), the approve
-MSW handler → construct a valid `approved` variant, `ClaimDetailView` → render
-companion fields via the exhaustive switch, `claim.guards.test.ts` factory → emit
-valid variants. `guards.ts`/`transitions.ts` themselves are unchanged (base + status
-only).
+**Modelling fork resolved (user): snapshot model (option A).** A variant carries
+only the data of the state it is IN; historical timestamps are not retained once
+the claim moves on (e.g. `under_review`/`approved` seeds no longer carry
+`submittedAt`). Accumulation (option B — `submittedAt` persisting along the
+backbone via layered intersections) is the production-audit choice but adds type
+complexity and changes the agreed union; rejected for this exercise. The tradeoff
+is a candidate note for `state-modeling-patterns.md`.
+
+- Folded the union into `domain/claim.types.ts` (replaced the flat `interface
+  Claim`; kept the sub-state aliases; moved `assertNever` here). Deleted
+  `claim.model.draft.ts`; repointed `claim.match.ts` / `claim.match.test.ts` /
+  `claim.types.compile-test.ts` imports to `./claim.types`.
+- `lib/mock-claims.ts` — 8 seeds rewritten as variants; `under_review` seeds got a
+  `reviewerId`, `submittedAt` dropped from non-`submitted` states, `approved` keeps
+  `approvedAt`/`approvedBy` + `documents:'verified'`.
+- `lib/mocks/handlers.ts` — approve no longer mutates fields onto the old variant
+  (the union forbids it); it builds a NEW `approved` variant (with
+  `documents:'verified'`) and swaps it into the store by index.
+- `app/claims/_components/ClaimDetailView.tsx` — companion fields now render via an
+  EXHAUSTIVE `switch` (`companionFields` + `assertNever`) instead of ad-hoc
+  `claim.approvedAt` access (which no longer type-checks off the approved variant).
+- `domain/claim.guards.test.ts` — factory now emits a valid default `under_review`
+  variant (with `reviewerId`) and `as Claim`-casts when a test overrides `status`
+  (guards read only base + status, so companion data is irrelevant there).
+- `guards.ts` / `transitions.ts` / reducer / api / list / gallery — UNCHANGED
+  (they touch only base fields + status). Verified: `tsc` clean (locks still
+  firing), 45 unit + 4 e2e green, browser smoke (under_review shows `reviewer`,
+  approved shows `approved at`/`by`, approve gating correct, console clean).
+
+Commit migration = `504de24`.
+
+## Phase D — complete
+
+§6 type-tagged impossible states (#1/#5/#7/#8/#10) are unrepresentable and locked;
+the app runs entirely on the discriminated union with exhaustive matching. Guard/
+invariant (#6, #9) and derived (#4) states remain out of scope by design.
+**Next: Phase D/E check-in → Phase E (XState v5).** Candidate side-quests before E:
+populate `notes/impossible-states-catalog.md` (the primary artifact) with the
+type patterns, and note the snapshot-vs-accumulate tradeoff.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).
