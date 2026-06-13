@@ -126,16 +126,34 @@ runs on success and error alike — GREEN. Catalogued as `async-bug-catalog.md` 
 Key lesson banked: "always runs" teardown belongs in `finally`; resetting only in `.then` means
 every new error path is a chance to forget.
 
-## Step 6 — Bug #3 unmount/stale-async race: prep (in progress, 2026-06-13)
+## Step 6 — Bug #3 stale-async load race: gallery repro + AbortController (done, 2026-06-13)
 
-Setting up the repro (the visible symptom needs a client-side detail→detail nav so the component
-instance is reused and a stale in-flight result can overwrite it). [Filled in as the kata runs.]
+First attempt (route-based detail→detail nav) was a **dead end and a real finding**: Next App Router
+**remounts** `/claims/[id]` on a param change (verified live — a stale slow load never clobbered the
+new view), so the stale result lands on a dead instance and is silently ignored (React 19 also
+dropped the unmount-setState warning). That route-nav test was a false-negative, so it was discarded.
 
-## Open / next (USER seam)
+The visible, testable form needs a component that **stays mounted** while its target changes. Built
+`/gallery/stale-load-race` (a mounted master-detail panel, `selectedId` in state) + slow-load fixture
+`CLM-9001` + red test `e2e/stale-load-race.spec.ts` (select slow then fast → stale slow result
+clobbers the fast one). Committed pre-fix as `8558d46`. User diagnosed (no check that the resolved
+result matches the current `selectedId`) and chose **`AbortController`**; fix threads an
+`AbortSignal` through `getClaim`, the effect aborts on change/unmount → green. Same cleanup added to
+the `/claims/[id]` load effect as hygiene (silent there, but correct). Catalogued #3. Fix `4b36ee9`.
 
-- Commits: scaffold+harness `6750a0c`, naive + red test `93c6021`, double-fire fix `f6ef6e8`,
-  derived-drift fix `7e173ad`, **bug #2 red `222756c` + fix `fd14f7e`** (all local only — not pushed).
-  `.claude/` gitignored. DB (SQLite + Drizzle) still deferred — Phase A on the in-memory MSW store.
-- **Remaining Phase A bug:** #3 unmount/stale-async race — repro being prepared (soft-nav seam +
-  red test); React 19 has no unmount warning, so the testable symptom is cross-claim contamination.
+Key lesson banked: "the request came back" ≠ "the request I still want came back." Cancel
+(`AbortController`) or ignore (`active` flag in cleanup) a superseded async result.
+
+## Phase A — bugs complete (awaiting check-in)
+
+All four planted bugs fixed, each with a red→green e2e test and a catalogue entry:
+#1 double-fire (`useRef` guard), #2 stuck flag (`finally`), #3 stale load (AbortController),
+#4 derived drift (compute-don't-store). 4 e2e specs green; `notes/async-bug-catalog.md` #1–#4 written
+(Preventions by the user). **Next: Phase A check-in → Phase B (`useReducer` + typed events).**
+
+## Open / next
+
+- Commits: scaffold+harness `6750a0c`, naive + red `93c6021`, #1 `f6ef6e8`, #4 `7e173ad`,
+  #2 red `222756c` + fix `fd14f7e`, #3 red `8558d46` + fix `4b36ee9` (all local only — not pushed).
+  `.claude/` gitignored. DB (SQLite + Drizzle) still deferred — Phase A ran on the in-memory MSW store.
 - Note: from 2026-06-13, commits omit the `Co-Authored-By` trailer (user preference).

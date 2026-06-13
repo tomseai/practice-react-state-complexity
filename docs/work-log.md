@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase A in progress — bugs #1/#4/#2 fixed; #3 next.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase A — all 4 bugs fixed; awaiting check-in → Phase B.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -24,12 +24,15 @@ in-flight guard** (release in `finally`); test tightened to a synchronous double
 **compute, don't store** — deleted the `canApprove` state + setters, `const canApprove =
 claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:** approve-fails
 fixture `CLM-5500` (always 500) + red test `e2e/approve-error.spec.ts`; fix moved
-`setIsApproving(false)` into `.finally` (runs on success+error) → green; catalogued #2. **Next
-(user-led): #3 unmount/stale-async race** — repro being prepared (client-side detail→detail nav so a
-stale in-flight result contaminates the view; React 19 has no unmount warning). All 3 e2e specs green.
-Commits: scaffold+harness `6750a0c`, naive+red `93c6021`, #1 fix `f6ef6e8`, #4 fix `7e173ad`, #2 red
-`222756c` + fix `fd14f7e` (local only — not pushed). Phase 0 = `f88a12d`. (Commits omit the
-`Co-Authored-By` trailer from 2026-06-13 per user preference.)
+`setIsApproving(false)` into `.finally` (runs on success+error) → green; catalogued #2. **Bug #3
+(stale load race) DONE:** route-nav repro was a dead end (Next **remounts** `/claims/[id]` on param
+change → stale result silently ignored; React 19 has no unmount warning), so built a mounted
+`/gallery/stale-load-race` panel + slow fixture `CLM-9001` + red test; fix threads an `AbortSignal`
+through `getClaim` and aborts on change/unmount (same hygiene added to `[id]` load) → green;
+catalogued #3. **All 4 Phase A bugs fixed, 4 e2e specs green, catalog #1–#4 written. Next: Phase A
+check-in → Phase B (`useReducer` + typed events).** Commits: scaffold `6750a0c`, naive+red `93c6021`,
+#1 `f6ef6e8`, #4 `7e173ad`, #2 `222756c`/`fd14f7e`, #3 `8558d46`/`4b36ee9` (local only — not pushed).
+Phase 0 = `f88a12d`. (Commits omit the `Co-Authored-By` trailer from 2026-06-13 per user preference.)
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -44,8 +47,9 @@ After each commit, update the **Current state** line above + the relevant index 
 
 - [naive-usestate](logs/phase-a-naive-usestate.md) - **in progress** - 2026-06-13 - scaffold +
   harness (`6750a0c`); user wired naive `useState` approve, all 4 bugs planted; #1 double-fire fixed
-  (`useRef` guard, `f6ef6e8`) + #4 derived drift (compute-don't-store, `7e173ad`) + #2 stuck flag
-  (`finally`, `fd14f7e`) fixed; 3 e2e green + catalogued. Next: #3 unmount/stale-async race.
+  all 4 bugs fixed — #1 double-fire (`useRef`, `f6ef6e8`), #4 drift (compute, `7e173ad`), #2 stuck
+  flag (`finally`, `fd14f7e`), #3 stale load (AbortController + `/gallery/stale-load-race`, `4b36ee9`);
+  4 e2e green, catalog #1–#4. Awaiting Phase A check-in → Phase B.
 
 ## Reference artifact seeds (refined in Phase G)
 
@@ -60,6 +64,7 @@ After each commit, update the **Current state** line above + the relevant index 
   finished artifact.
 - `notes/claim-model.md` §4 - added the **roles vs permissions (ABAC)** open decision (settle
   at the Phase C/D check-in).
-- `notes/async-bug-catalog.md` - **started** - 2026-06-13 - entries **#1 double-click double-fire**
-  (synchronous `useRef` guard), **#2 stuck loading flag** (reset in `finally`), and **#4 derived-state
-  drift** (compute, don't store). Preventions written by the user. Real catalogue entries, not seeds.
+- `notes/async-bug-catalog.md` - **started** - 2026-06-13 - entries **#1 double-fire** (`useRef`
+  guard), **#2 stuck loading flag** (`finally`), **#3 stale async load race** (`AbortController` /
+  active flag; incl. the Next-remount + React-19-silent stack note), **#4 derived drift** (compute,
+  don't store). Preventions written by the user. Real catalogue entries, not seeds.
