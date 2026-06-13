@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase C in progress — §2 transition table hand-encoded + locked by tests.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase C in progress — §2 transition table + ABAC guards done; wiring next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -11,37 +11,43 @@ schema** (not reused); no Tailwind; agent scaffolds harness, **user leads `useSt
 naive flat `domain/claim.types.ts`, 6 seed claims, MSW handlers incl. `POST .../approve` with a 2s
 delay, `MswReady` gate, `lib/api.ts`, scoped `/claims` layout, working list page, pure
 `ClaimDetailView`, and `app/claims/[id]/page.tsx` left as the **USER SEAM** (runnable stub). `tsc`
-+ `next build` green; browser smoke confirmed MSW intercepts (6 claims listed, approve ~2s →
-`approved`). **Next (user-led):** in `[id]/page.tsx`, load the claim + wire the approve transition
-with separate naive `useState` per concern, then feel the bugs (double-fire, stuck `isLoading`,
-stale closure, drifting derived state). **User wired the approve transition** (`[id]/page.tsx`,
-6 naive `useState`); all 4 bugs planted + verified live. **Playwright set up**; first async-chaos
-spec `e2e/approve-double-fire.spec.ts` asserts approve fires once — **RED (got 2)**, committed
-**before the fix**. **Bug #1 (double-fire) DONE:** user's `disabled` + `isApproving` guard proved insufficient (rapid
-same-task double-click beats the re-render; stale closure), so fixed with a **synchronous `useRef`
-in-flight guard** (release in `finally`); test tightened to a synchronous double-click → **green**.
-**Bug #4 (derived drift) DONE:** user's `setCanApprove(false)` patch was symptom-level; refactored to
-**compute, don't store** — deleted the `canApprove` state + setters, `const canApprove =
+
+- `next build` green; browser smoke confirmed MSW intercepts (6 claims listed, approve ~2s →
+  `approved`). **Next (user-led):** in `[id]/page.tsx`, load the claim + wire the approve transition
+  with separate naive `useState` per concern, then feel the bugs (double-fire, stuck `isLoading`,
+  stale closure, drifting derived state). **User wired the approve transition** (`[id]/page.tsx`,
+  6 naive `useState`); all 4 bugs planted + verified live. **Playwright set up**; first async-chaos
+  spec `e2e/approve-double-fire.spec.ts` asserts approve fires once — **RED (got 2)**, committed
+  **before the fix**. **Bug #1 (double-fire) DONE:** user's `disabled` + `isApproving` guard proved insufficient (rapid
+  same-task double-click beats the re-render; stale closure), so fixed with a **synchronous `useRef`
+  in-flight guard** (release in `finally`); test tightened to a synchronous double-click → **green**.
+  **Bug #4 (derived drift) DONE:** user's `setCanApprove(false)` patch was symptom-level; refactored to
+  **compute, don't store** — deleted the `canApprove` state + setters, `const canApprove =
 claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:** approve-fails
-fixture `CLM-5500` (always 500) + red test `e2e/approve-error.spec.ts`; fix moved
-`setIsApproving(false)` into `.finally` (runs on success+error) → green; catalogued #2. **Bug #3
-(stale load race) DONE:** route-nav repro was a dead end (Next **remounts** `/claims/[id]` on param
-change → stale result silently ignored; React 19 has no unmount warning), so built a mounted
-`/gallery/stale-load-race` panel + slow fixture `CLM-9001` + red test; fix threads an `AbortSignal`
-through `getClaim` and aborts on change/unmount (same hygiene added to `[id]` load) → green;
-catalogued #3. All 4 Phase A bugs fixed, 4 e2e specs green, catalog #1–#4 (Preventions by the user).
-**Phase A check-in passed → Phase B started.** **Phase B step 1 DONE:** `/claims/[id]` collapsed from
-5 scattered `useState` into ONE state object + a typed event union (`LOAD_*`/`APPROVE_*`) via
-`useReducer` (`app/claims/[id]/claimDetailReducer.ts`); user modelled State+Events, agent fixed two
-points (approve-fail → `'loaded'` not global `'error'`; dropped redundant `'approved'`). Double-fire
-ref guard + load AbortController retained. 4 e2e green. **Phase B done → Phase C started (the heart).**
-**Phase C step 1 DONE:** `domain/claim.transitions.ts` — the §2 `status × event` table encoded BY
-HAND (user; agent reviewed — all 16 transitions correct, illegality by absence), `nextStatus`/`canFire`
-helpers, legality-only (authorization-agnostic). **Vitest** added (`test:unit`); `claim.transitions.test.ts`
-is the test matrix (restates §2 independently — 19 tests green; "table = test matrix"). **Next: §4 ABAC
-guards (`claim.guards.ts`), then wiring.** Commits: Phase A `6750a0c`→`4b36ee9`, Phase B `dd3b997`,
-**Phase C step 1 `fbace3a`** (local only — not pushed). Phase 0 = `f88a12d`. (Commits omit the
-`Co-Authored-By` trailer from 2026-06-13 per user preference.)
+  fixture `CLM-5500` (always 500) + red test `e2e/approve-error.spec.ts`; fix moved
+  `setIsApproving(false)` into `.finally` (runs on success+error) → green; catalogued #2. **Bug #3
+  (stale load race) DONE:** route-nav repro was a dead end (Next **remounts** `/claims/[id]` on param
+  change → stale result silently ignored; React 19 has no unmount warning), so built a mounted
+  `/gallery/stale-load-race` panel + slow fixture `CLM-9001` + red test; fix threads an `AbortSignal`
+  through `getClaim` and aborts on change/unmount (same hygiene added to `[id]` load) → green;
+  catalogued #3. All 4 Phase A bugs fixed, 4 e2e specs green, catalog #1–#4 (Preventions by the user).
+  **Phase A check-in passed → Phase B started.** **Phase B step 1 DONE:** `/claims/[id]` collapsed from
+  5 scattered `useState` into ONE state object + a typed event union (`LOAD_*`/`APPROVE_*`) via
+  `useReducer` (`app/claims/[id]/claimDetailReducer.ts`); user modelled State+Events, agent fixed two
+  points (approve-fail → `'loaded'` not global `'error'`; dropped redundant `'approved'`). Double-fire
+  ref guard + load AbortController retained. 4 e2e green. **Phase B done → Phase C started (the heart).**
+  **Phase C step 1 DONE:** `domain/claim.transitions.ts` — the §2 `status × event` table encoded BY
+  HAND (user; agent reviewed — all 16 transitions correct, illegality by absence), `nextStatus`/`canFire`
+  helpers, legality-only (authorization-agnostic). **Vitest** added (`test:unit`); `claim.transitions.test.ts`
+  is the test matrix (restates §2 independently — 19 tests green; "table = test matrix"). **Phase C
+  step 2 DONE — ABAC guards:** `domain/claim.guards.ts` — `Actor`/`Permission`, `REQUIRED_PERMISSION`
+  + `hasPermission`, `canApprove` (§4 worked) and `canReject` (user-modelled: permission + region +
+  no-self; omits `approvalLimit`/`fraudCheck`). Lesson: guard = actor's authority/scope, not claim's
+  merit (user's first attempt conflated "claim looks bad" with "may reject"). Guard test matrix → 35
+  unit tests total green. **Next: wiring** — UI approve flow consults `canFire` AND `canApprove`
+  (legality + authorization); needs a mock current-actor. Commits: Phase A `6750a0c`→`4b36ee9`, Phase B
+  `dd3b997`, **Phase C `fbace3a` (table) + `c2ab5dd`/`5664b36` (guards)** (local only — not pushed).
+  Phase 0 = `f88a12d`. (Commits omit the `Co-Authored-By` trailer from 2026-06-13 per user preference.)
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -68,9 +74,9 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Phase C - Manual transition table + guards
 
-- [transition-table](logs/phase-c-transition-table.md) - **in progress** - 2026-06-13 - step 1:
-  §2 `status × event` table hand-encoded in `domain/claim.transitions.ts` (all 16 correct), Vitest
-  added + test matrix locking it (19 tests green) (`fbace3a`). Next: §4 ABAC guards, then wiring.
+- [transition-table](logs/phase-c-transition-table.md) - **in progress** - 2026-06-13 - step 1: §2
+  table hand-encoded (`claim.transitions.ts`, 19-test matrix, `fbace3a`); step 2: ABAC guards
+  (`claim.guards.ts` — `canApprove`/`canReject`, 35 unit tests, `c2ab5dd`/`5664b36`). Next: wiring.
 
 ## Reference artifact seeds (refined in Phase G)
 

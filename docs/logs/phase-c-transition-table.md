@@ -36,13 +36,34 @@ table = test matrix / bounded by design = testable" made real.
 
 Commit `fbace3a`. `tsc` clean.
 
+## Step 2 — ABAC guards (done, 2026-06-13)
+
+`domain/claim.guards.ts` (agent scaffolded `Actor`/`Permission` types, the §4
+`REQUIRED_PERMISSION` map, `hasPermission`, and `canApprove` as a worked example;
+**user modelled `canReject`**).
+
+- `canApprove` (§4): permission + `amount ≤ approvalLimit` + same `region` +
+  `fraudCheck === 'cleared'` + `actor ≠ claimant`.
+- `canReject` (user): permission + same `region` + `actor ≠ claimant`. **Omits**
+  `approvalLimit` (a denial authorizes no payout) and `fraudCheck` (you may reject
+  a flagged claim).
+
+Key lesson banked: a guard checks the **actor's authority/scope**, not the
+**claim's merit**. The user's first attempt treated the attribute checks as
+"reasons the claim looks bad → may reject" — which both let through cross-region
+rejects and blocked rejecting a clean claim. Authorization ≠ grounds-for-decision.
+
+Test: `domain/claim.guards.test.ts` — positive + negative for both, plus the
+cases that distinguish reject from approve (over-limit / flagged / clean are all
+rejectable). 16 guard tests; **35 unit tests total green**. Commit `5664b36`
+(scaffold `c2ab5dd`).
+
 ## Open / next
 
-- **Guards (§4 ABAC):** `domain/claim.guards.ts` — `canApprove`/`canReject`/… as
-  permission + attributes (`approvalLimit`, `region`, `fraudCheck`, actor ≠
-  claimant). Authorization is necessary *and* legality is necessary: a fireable
-  event still needs an authorized actor.
-- **Wiring:** the UI approve flow consults `canFire` + the guard before dispatching.
-- Exhaustive `switch`/`never` and making impossible states unrepresentable is
-  Phase D.
+- **Wiring:** the UI approve flow should consult `canFire(status, 'APPROVE')`
+  **and** `canApprove(actor, claim)` before dispatching (legality AND
+  authorization). Needs a current-actor source (a mock actor for now).
+- A combined `canPerform(actor, claim, event)` (legality + authorization) helper
+  may be worth adding at the wiring step.
+- Exhaustive `switch`/`never` + making impossible states unrepresentable is Phase D.
 - Commits omit the `Co-Authored-By` trailer (user preference).
