@@ -14,8 +14,12 @@ delay, `MswReady` gate, `lib/api.ts`, scoped `/claims` layout, working list page
 + `next build` green; browser smoke confirmed MSW intercepts (6 claims listed, approve ~2s →
 `approved`). **Next (user-led):** in `[id]/page.tsx`, load the claim + wire the approve transition
 with separate naive `useState` per concern, then feel the bugs (double-fire, stuck `isLoading`,
-stale closure, drifting derived state). **Scaffold + harness committed as `main` `25d124e`**
-(local only — not pushed; `.claude/` now gitignored). Phase 0 = `cc81ff4`.
+stale closure, drifting derived state). **User wired the approve transition** (`[id]/page.tsx`,
+6 naive `useState`); all 4 bugs planted + verified live. **Playwright set up**; first async-chaos
+spec `e2e/approve-double-fire.spec.ts` asserts approve fires once — **RED (got 2)**, committed
+**before the fix**. **Now (Drill Mode, user-led):** user diagnoses + fixes the double-fire (test →
+green), then writes the `Prevention` line in `notes/async-bug-catalog.md`. Commits: scaffold+harness
+`6750a0c`, naive impl + red test `93c6021` (local only — not pushed). Phase 0 = `f88a12d`.
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -28,9 +32,9 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Phase A - Naive `useState` + one async bug
 
-- [naive-usestate](logs/phase-a-naive-usestate.md) - **in progress** - 2026-06-04 - scaffold +
-  harness committed (`25d124e`): Next 16.2.7 / React 19.2.4 in `claims/`, MSW 2s approve, working
-  list, `[id]` page = user seam. Next: user-led naive `useState` approve wiring.
+- [naive-usestate](logs/phase-a-naive-usestate.md) - **in progress** - 2026-06-13 - scaffold +
+  harness (`6750a0c`); user wired naive `useState` approve, all 4 bugs planted; Playwright + red
+  double-fire test committed pre-fix (`93c6021`). Next: user-led fix of bug #1 + `Prevention`.
 
 ## Reference artifact seeds (refined in Phase G)
 

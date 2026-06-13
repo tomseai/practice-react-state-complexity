@@ -66,12 +66,36 @@ Runtime smoke (browser, MSW): `GET /api/claims` intercepted → 6 claims, list r
 `POST .../approve` resolved in ~2015ms → `status:'approved'` + `approvedAt`/`approvedBy`; no console
 errors. Preview server then stopped.
 
+## Step 3 — Bug #1 double-click double-fire: naive impl + red test (in progress, 2026-06-13)
+
+User wired the approve transition in `app/claims/[id]/page.tsx` with a **separate naive `useState`
+per concern** (`claim` / `isLoading` / `loadError` / `isApproving` / `approveError` / `canApprove`).
+All four Phase A bugs planted by design and **verified live in the browser**:
+
+- **#1 double-fire** — button gated on `canApprove`, not `isApproving`; 3 clicks → **3 POST /approve**.
+- **#4 derived drift** — `canApprove` held in state, never recomputed; after approve the status is
+  `approved` but the button stays enabled and `canApprove` stays `true` (screenshotted).
+- **#3 no cleanup** — `useEffect` has no cleanup; **StrictMode double-fetches** (2× GET per mount).
+  Nuance: React 19 dropped the "setState on unmounted component" warning, so the unmount race is
+  **silent**; and the `← all claims` link is a hard `<a>` reload that aborts the in-flight request,
+  so the classic symptom is masked (would need a soft `Link` nav detail→detail to observe).
+- **#2 stuck `isApproving`** — `catch` never resets `isApproving`; **planted but dormant** (the MSW
+  handler always returns 200, so it needs an approve-fails handler to trigger).
+
+Harness note: the in-memory MSW store lives in the page context (`const store = freshSeed()`), so it
+**resets on every full reload**; it only persists across client-side (SPA) navigation.
+
+Test harness: **Playwright** installed (config + Chromium); first async-chaos spec
+`e2e/approve-double-fire.spec.ts` asserts the transition fires **exactly once** — currently **RED**
+(received 2). Run with `pnpm -C claims test:e2e`. Committed **before the fix** as `main` `93c6021`.
+
+**Next (Drill Mode, user-led):** user diagnoses root cause + where to fix the double-fire, applies
+the fix (test → green), then writes the `Prevention` line in `notes/async-bug-catalog.md`.
+
 ## Open / next (USER seam)
 
-- **User leads:** open `app/claims/[id]/page.tsx`, load the claim and implement the approve
-  transition with a **separate naive `useState` per concern** (intentionally fragile). Then provoke
-  the felt-pain bugs: double-click double-fire, stuck `isLoading`, stale closure on unmount,
-  drifting derived state.
-- Committed as `main` `25d124e` (scaffold + harness; local only, not pushed). `.claude/` added to
-  `.gitignore` (local tooling, like `.vscode`). DB (SQLite + Drizzle) still deferred — Phase A runs
-  on the in-memory MSW store; wire DB only when persistence is actually needed.
+- Scaffold + harness committed as `main` `6750a0c`; naive impl + red double-fire test as `93c6021`.
+  `.claude/` gitignored (local tooling, like `.vscode`). DB (SQLite + Drizzle) still deferred —
+  Phase A runs on the in-memory MSW store; wire DB only when persistence is actually needed.
+- Remaining Phase A bugs after #1: #4 drift (shares the `canApprove`-in-state root cause), #2 stuck
+  flag (needs an approve-fails MSW handler), #3 unmount race (needs a soft-nav repro).
