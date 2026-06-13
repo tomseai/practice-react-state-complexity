@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase D complete — discriminated-union claim model built, locked, and migrated into the app. Phase D/E check-in → Phase E (XState) next.** Next.js app scaffolded
+**Current state (2026-06-13):** **Phase E in progress — E1 (backbone XState v5 machine, faithful port of §2, proven machine ≡ table) done; guards (E2) next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -79,7 +79,17 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   / approved-at-by render, gating correct, console clean). Commit migration = `504de24`.
   **Phase D COMPLETE.** **Side-quest DONE:** created PRIMARY ARTIFACT `notes/impossible-states-catalog.md`
   (4 type patterns + boundary + §6 map; user wrote the Prevention lines) and added the
-  snapshot-vs-accumulate axis to `notes/state-modeling-patterns.md`. Next: Phase D/E check-in → Phase E (XState v5).
+  snapshot-vs-accumulate axis to `notes/state-modeling-patterns.md`. **Phase D/E check-in passed → Phase E
+  started.** **E1 DONE — backbone XState v5 machine (legality only).** `xstate@5.32.0` added; agent
+  scaffolded `claim.machine.ts` (`setup({types:{events: {} as {type: ClaimEventType}}})` +
+  `createMachine` + 3 worked states); **user ported the other 7 states** from §2 (reviewed cell-by-cell,
+  all correct). `on`-absence = illegality by absence (same as the table's empty cells). `claim.machine.test.ts`
+  is the **faithful-port proof**: every (status,event) cell agrees with `TRANSITIONS` (machine ≡ table,
+  no drift). 48 unit green, `tsc` clean. v5 gotcha banked: `machine.transition` needs a 3rd actorScope arg
+  — test transitions via `createActor(machine,{snapshot: machine.resolveState({value})}).start()`. **E1
+  takeaway:** for pure legality on a single backbone, XState ≈ the hand table (a wash, even heavier) — the
+  honest `xstate-when-not-to` point; value appears with guards (E2) + parallel sub-states (E3) + viz. Commit
+  E1 = `11dfe2e`.
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -118,6 +128,13 @@ After each commit, update the **Current state** line above + the relevant index 
   unconstructable), `4553202`. step 2: snapshot model (A); folded into `claim.types.ts`, 8 seeds +
   approve handler + `ClaimDetailView` (exhaustive switch) + guard-test factory migrated, `guards`/
   `transitions` unchanged; `504de24`. 45 unit + 4 e2e green, browser smoke confirmed. Next: Phase E (XState).
+
+## Phase E - XState v5
+
+- [xstate](logs/phase-e-xstate.md) - **in progress** - 2026-06-13 - E1 done: backbone machine
+  (`claim.machine.ts`, XState v5 `setup`/`createMachine`, user ported 7/10 states) + faithful-port
+  test (`claim.machine.test.ts`, machine ≡ §2 table). 48 unit green. Takeaway: at pure legality XState ≈
+  the hand table; value comes with guards (E2) + parallel sub-states (E3). Commit `11dfe2e`. Next: E2 guards.
 
 ## Reference artifact seeds (refined in Phase G)
 
