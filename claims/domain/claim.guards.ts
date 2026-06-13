@@ -1,5 +1,5 @@
-import type { Claim } from './claim.types';
-import type { ClaimEventType } from './claim.transitions';
+import type { Claim } from "./claim.types";
+import type { ClaimEventType } from "./claim.transitions";
 
 // ╔══════════════════════════════════════════════════════════════════════════╗
 // ║  PHASE C — guards (authorization layer, claim-model.md §4: ABAC).           ║
@@ -12,15 +12,15 @@ import type { ClaimEventType } from './claim.transitions';
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 export type Permission =
-  | 'claim:submit'
-  | 'claim:triage'
-  | 'claim:request_info'
-  | 'claim:provide_info'
-  | 'claim:review'
-  | 'claim:approve'
-  | 'claim:reject'
-  | 'claim:close'
-  | 'claim:reopen';
+  | "claim:submit"
+  | "claim:triage"
+  | "claim:request_info"
+  | "claim:provide_info"
+  | "claim:review"
+  | "claim:approve"
+  | "claim:reject"
+  | "claim:close"
+  | "claim:reopen";
 
 export type Actor = {
   id: string;
@@ -31,17 +31,18 @@ export type Actor = {
 
 // The permission each event requires (§4). MARK_PAID is intentionally absent —
 // it's fired by the payment webhook (system), not an actor.
-export const REQUIRED_PERMISSION: Partial<Record<ClaimEventType, Permission>> = {
-  SUBMIT: 'claim:submit',
-  START_TRIAGE: 'claim:triage',
-  REQUEST_INFO: 'claim:request_info',
-  PROVIDE_INFO: 'claim:provide_info',
-  START_REVIEW: 'claim:review',
-  APPROVE: 'claim:approve',
-  REJECT: 'claim:reject',
-  CLOSE: 'claim:close',
-  REOPEN: 'claim:reopen',
-};
+export const REQUIRED_PERMISSION: Partial<Record<ClaimEventType, Permission>> =
+  {
+    SUBMIT: "claim:submit",
+    START_TRIAGE: "claim:triage",
+    REQUEST_INFO: "claim:request_info",
+    PROVIDE_INFO: "claim:provide_info",
+    START_REVIEW: "claim:review",
+    APPROVE: "claim:approve",
+    REJECT: "claim:reject",
+    CLOSE: "claim:close",
+    REOPEN: "claim:reopen",
+  };
 
 /** Does the actor hold the permission this event requires? (System events with
  *  no required permission are not actor-authorizable → false.) */
@@ -57,20 +58,22 @@ export function hasPermission(actor: Actor, event: ClaimEventType): boolean {
 //  - actor ≠ claimant (no self-approval — impossible-state #7).
 export function canApprove(actor: Actor, claim: Claim): boolean {
   return (
-    actor.permissions.has('claim:approve') &&
+    actor.permissions.has("claim:approve") &&
     claim.amount <= actor.approvalLimit &&
     claim.region === actor.region &&
-    claim.fraudCheck === 'cleared' &&
+    claim.fraudCheck === "cleared" &&
     actor.id !== claim.claimantId
   );
 }
 
-// ── USER SEAM ───────────────────────────────────────────────────────────────
-// Model canReject the same way. The judgment call: which of canApprove's five
-// checks apply to REJECT, and which don't? Think about what APPROVE authorizes
-// (a payout) versus what REJECT does (deny), and what holds regardless of the
-// decision. Not every approve-check belongs here.
+// REJECT authorization. Note what it does NOT check vs canApprove: `approvalLimit`
+// (a denial authorizes no payout) and `fraudCheck` (you may — often should —
+// reject a flagged claim). Authorization is the actor's scope, not the claim's
+// merit, so the same region scope + no-self-review still apply.
 export function canReject(actor: Actor, claim: Claim): boolean {
-  // TODO(you): replace this stub with the ABAC predicate for REJECT.
-  return false;
+  return (
+    actor.permissions.has("claim:reject") &&
+    claim.region === actor.region &&
+    actor.id !== claim.claimantId
+  );
 }
