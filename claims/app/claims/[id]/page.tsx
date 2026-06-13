@@ -89,15 +89,14 @@ export default function ClaimDetailPage() {
     approveClaim(params.id)
       .then((updatedClaim) => {
         setClaim(updatedClaim);
-        setIsApproving(false);
       })
       .catch((e: unknown) => {
-        const errorMsg = e instanceof Error ? e.message : 'Failed to approve claim';
-        setApproveError(errorMsg);
-        // Intentionally buggy (#2): isApproving not reset on error → stuck flag. Separate kata.
+        setApproveError(e instanceof Error ? e.message : 'Failed to approve claim');
       })
       .finally(() => {
-        // Release the guard whether the request succeeded or failed.
+        // Always runs — clears the in-flight state on success AND error, so a
+        // failed approve can't leave the button stuck on "Approving…" (#2).
+        setIsApproving(false);
         approveInFlight.current = false;
       });
   };

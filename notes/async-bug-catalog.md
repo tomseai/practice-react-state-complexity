@@ -45,6 +45,33 @@
 
 ---
 
+## #2 — Loading flag stuck on the error path
+
+- **Context:** an async action sets a loading flag on start (`setIsApproving(true)`) and clears it
+  when finished.
+- **Symptom:** when the request *fails*, the flag is never cleared — the UI stays in the loading
+  state forever (`⏳ Approving…` persists, the button stays disabled), even though the action is over.
+- **Repro:** `claims/e2e/approve-error.spec.ts` — `CLM-5500`'s approve always 500s; assert the error
+  shows and the button is usable again afterwards.
+- **Root cause:** the reset (`setIsApproving(false)`) lived only on the success path (`.then`). The
+  `.catch` set the error message but forgot to clear the flag — two teardown spots, one forgotten.
+- **Fix pattern:** clear teardown state in `.finally` (or `try/finally`) so it runs on success AND
+  failure:
+  ```ts
+  doAsync()
+    .then(applyResult)
+    .catch(setError)
+    .finally(() => { setIsApproving(false); });   // always runs
+  ```
+- **Transferable note:** any loading / disabled / spinner flag. "Always runs" cleanup belongs in
+  `finally`, next to other releases (e.g. the in-flight ref from #1 lives there too). If you reset
+  in `.then`, every new error path is a chance to forget.
+- **Prevention:** clear teardown state (e.g. `isApproving`) in `finally`, not on the success path —
+  otherwise a failed request leaves the flag set and the UI stuck loading. `finally` runs on success
+  and error alike.
+
+---
+
 ## #4 — Derived state stored in `useState` drifts
 
 - **Context:** a value fully determined by other state (here `canApprove`, derived from
