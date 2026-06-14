@@ -179,3 +179,40 @@
   error path; read the server's current (newer) state from the 409 response and reconcile the view to
   it. The server is the authority, so the client takes the newer version; retrying the same action
   against the stale local view would only conflict again.
+
+---
+
+## #6 — Out-of-order system event corrupts state (a webhook that bypasses the machine)
+
+- **Context:** a system event (a payment webhook firing `MARK_PAID`) arrives at a server endpoint on
+  its **own clock**, independent of the human workflow — so it can arrive **out of order**, before
+  the prerequisite state. `MARK_PAID` is legal only from `approved` (§2).
+- **Symptom:** the webhook fires while the claim is still `under_review`; the claim jumps straight to
+  `paid`, **skipping `approved`** — a paid claim nobody approved. Corruption.
+- **Repro:** `claims/e2e/payment-webhook-out-of-order.spec.ts` + the `payment-webhook` MSW handler —
+  fire the webhook on an `under_review` claim, assert it stays `under_review` (and a webhook on an
+  `approved` claim still legally → `paid`).
+- **Root cause:** the handler applied the change with a **raw write** to the server store, never
+  checking the transition rules — so "illegal from this status" never got a chance to refuse it.
+  Mind the layers: the *store* is **server** data and the XState machine is the **client's** UI
+  runtime — different layers that can't share one running instance. What they CAN share is the pure
+  **transition rules** (the §2 table / `canFire`) — portable domain logic that runs at any door. The
+  server door simply skipped them. **The rules aren't ambient; they guard only the doors that call
+  them** — the UI door did, the webhook door didn't. (Types don't help — `paid` is a *valid shape*;
+  only the *transition* rule forbids the jump.)
+- **Fix pattern:** route system events through the **same legality** at the ingestion boundary:
+  ```ts
+  if (!canFire(claim.status, 'MARK_PAID')) return reject(claim); // 409 / dead-letter — no-op
+  // …only then apply the transition
+  ```
+  `canFire(status, 'MARK_PAID')` is true only from `approved`, so an early webhook is refused. (Drop
+  vs **buffer/defer** — since the payment really happened — is a domain call; either way, never apply
+  the illegal transition.)
+- **Transferable note:** **every** entry point that mutates domain state must pass through the
+  transition rules — UI actions AND non-UI ones: webhooks, queue consumers, cron jobs, admin tools,
+  bulk imports. Out-of-order arrivals are normal when an external system runs on its own clock;
+  validate the transition at *each* door, especially the ones that aren't the UI.
+- **Prevention:** every door that changes domain state must go through the transition rules — not
+  only the UI, but webhooks, queues, cron jobs, and admin tools too. (The rules — `canFire` / the §2
+  table — are pure and portable; share them across client and server, since the running machine and
+  the server store are different layers.)

@@ -1,5 +1,6 @@
 import { http, HttpResponse, delay } from 'msw';
 import type { Claim } from '@/domain/claim.types';
+import { canFire } from '@/domain/claim.transitions';
 import { freshSeed } from '@/lib/mock-claims';
 
 // In-memory store living in the browser worker. Seeded once; the approve
@@ -99,6 +100,14 @@ export const handlers = [
   http.post('/api/claims/:id/payment-webhook', async ({ params }) => {
     const claim = findClaim(params.id);
     if (!claim) return new HttpResponse(null, { status: 404 });
+
+    // Route the system event through the §2 legality (the same table the UI's
+    // machine is built from): MARK_PAID is legal only from `approved`. An
+    // out-of-order webhook is refused HERE at the ingestion boundary, so it
+    // cannot corrupt a non-approved claim. No raw store write that skips the rule.
+    if (!canFire(claim.status, 'MARK_PAID')) {
+      return HttpResponse.json(claim, { status: 409 }); // illegal now → no-op
+    }
 
     const paid: Claim = {
       id: claim.id,
