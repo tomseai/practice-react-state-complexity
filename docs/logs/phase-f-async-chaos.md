@@ -1,6 +1,6 @@
 # Phase F - Async chaos
 
-Status: in progress (2026-06-14) — F1 (concurrent edit) done; F2–F6 next
+Status: in progress (2026-06-14) — F1 (concurrent edit) + F2 (out-of-order webhook) done; F3–F6 next
 Started: 2026-06-14
 
 ## Goal (from plan)
@@ -51,10 +51,38 @@ authority is the server boundary (optimistic concurrency: version/etag → 409).
 
 70 unit + **5 e2e** green, `tsc` clean. Commit F1 fix = `c3673f0`.
 
+## F2 — out-of-order payment webhook (`MARK_PAID` before approved) (done, 2026-06-14)
+
+**Scenario.** The payment service fires `MARK_PAID` on its own clock → it can arrive **before** the
+claim is approved. Added a `POST /api/claims/:id/payment-webhook` endpoint. NAIVE handler (red): a
+**raw store write** to `paid` regardless of status, so an early webhook jumps `under_review → paid`,
+skipping `approved`.
+
+**Red baseline** (`487f8cb`): the webhook handler + `e2e/payment-webhook-out-of-order.spec.ts`. The
+test fires the webhook and reads status **within one page load** (a `page.reload()` re-seeds the
+in-memory MSW store and would wipe the effect; also waits for the detail to render first so MSW is
+active before the raw `page.evaluate` fetches). RED: early webhook → `paid`.
+
+**Diagnosis (user).** "Shouldn't the state machine refuse a transition to a wrong status?" — exactly.
+Key correction from the user: **the `store` is server data, the XState machine is the client's** —
+different layers, can't share a running instance. What they share is the **transition rules**
+(`canFire` / §2 table), pure portable domain logic. So the fix isn't "route through the machine" but
+"route through the same rules."
+
+**Fix.** `lib/mocks/handlers.ts` imports `canFire` and guards the webhook:
+`if (!canFire(claim.status, 'MARK_PAID')) return 409 no-op`. `MARK_PAID` is legal only from
+`approved`, so an early webhook is refused at the **ingestion boundary**; a legal one (from
+`approved`) still → `paid`. (Drop vs buffer/defer is a domain call; either way never apply the illegal
+transition.)
+
+**Lesson banked:** a state machine isn't ambient — it guards only the doors that **call the rules**.
+The UI door was guarded; the webhook (server) door wasn't. Every entry point that mutates domain
+state — UI, webhooks, queues, cron, admin — must pass through the same transition rules. Catalogued
+as `async-bug-catalog.md` #6 (Prevention by the user). 70 unit + **7 e2e** green, `tsc` clean.
+Commit F2 fix = `4413522`.
+
 ## Next
 
-F2–F6 (see menu). F2 (out-of-order `MARK_PAID`) is a good next — it can show the machine defends
-"for free" via illegality-by-absence (or reveal it needs buffering); needs a webhook endpoint the
-app reacts to.
+F3 session expiry · F4 retry/idempotency · F5 offline divergence · F6 two-tab writes.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).
