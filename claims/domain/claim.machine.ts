@@ -13,7 +13,7 @@ import {
 // ╠══════════════════════════════════════════════════════════════════════════╣
 // ║  E1: backbone legality (machine ≡ §2 table). E2: ABAC guards (canPerform    ║
 // ║  fidelity). E3a: PARALLEL SUB-STATES (§3 axes). E3b: a CROSS-REGION guard.   ║
-// ║  E4: TEMPORAL auto-archive (§5) via `after` delayed transitions.            ║
+// ║  E4: TEMPORAL auto-archive (§5) as an EXPIRE system event (NOT a timer).    ║
 // ║                                                                            ║
 // ║  This is where XState earns its keep. §3 has independent axes that advance   ║
 // ║  on their own clocks (documents/payment/fraud_check — system; user_edit/     ║
@@ -47,20 +47,29 @@ export type SubStateEventType =
   | 'CLEARED'
   | 'FLAGGED';
 
-export type ClaimMachineEvent = { type: ClaimEventType | SubStateEventType };
+// §5 temporal rule as a SYSTEM event — fired by an external checker (a scheduled
+// job / a lazy "is it past expiresAt?" check on access), NOT an in-process timer.
+// Same category as MARK_PAID (the payment webhook): the machine owns the
+// transition rule; an outside authority decides WHEN to send the event. See the
+// E4 note below and notes/xstate-when-not-to.md.
+export type SystemEventType = 'EXPIRE';
+
+export type ClaimMachineEvent = {
+  type: ClaimEventType | SubStateEventType | SystemEventType;
+};
 
 export type ClaimContext = {
   claim: Claim;
   actor: Actor;
 };
 
-// §5 temporal rule: a non-terminal claim idle this long auto-archives (system
-// CLOSE, reason 'expired'). Exported so tests advance the clock by the same span.
-// CAVEAT: 90 days exceeds setTimeout's ~24.8-day (2^31-1 ms) cap, so on a REAL
-// clock this `after` overflows and fires almost immediately (Node warns
-// TimeoutOverflowWarning). Tests use SimulatedClock to verify the logic; a real
-// deployment needs a persisted deadline + a periodic checker, not in-process
-// `after`. See notes/xstate-when-not-to.md (Feature limits, A).
+// §5 inactivity window. This is DATA used to compute a persisted deadline
+// (expiresAt = lastActivityAt + INACTIVITY_MS); an external checker compares it
+// to the wall clock and sends `EXPIRE`. It is deliberately NOT a machine timer:
+// a 90-day in-process `after` can't survive process restarts and overflows
+// setTimeout's ~24.8-day cap anyway (the E4 finding — see
+// notes/xstate-when-not-to.md). The machine reacts to the event; it does not
+// keep the time.
 export const INACTIVITY_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 
 export const claimMachine = setup({
@@ -69,8 +78,6 @@ export const claimMachine = setup({
     input: {} as ClaimContext, // provided at createActor(machine, { input })
     events: {} as ClaimMachineEvent,
   },
-  // Named delay (§5). E4 uses `after` delayed transitions to auto-archive.
-  delays: { INACTIVITY_TIMEOUT: INACTIVITY_MS },
   guards: {
     // E3b: the actor's authority comes from context; the fraud precondition is
     // read from the fraud_check REGION (see the APPROVE transition's `and`).
@@ -90,32 +97,37 @@ export const claimMachine = setup({
     backbone: {
       initial: 'draft',
       states: {
-        // E4 WORKED EXAMPLE — temporal auto-archive (§5). `after` fires a delayed
-        // transition once the state has been entered for INACTIVITY_TIMEOUT with
-        // no re-entry. An abandoned draft auto-closes (reason 'expired' is applied
-        // by persistence when entering closed; the machine just moves the status).
-        // SCOPE LIMIT (option A): `after` resets only on backbone re-entry, NOT on
-        // sub-state activity — so a documents/payment event does NOT keep the claim
-        // alive. §5 wants whole-claim inactivity; that needs a reset-on-every-event
-        // timer (option B). Noted in xstate-when-not-to.
+        // E4 — §5 auto-archive. Every NON-TERMINAL state accepts the system
+        // `EXPIRE` event → closed (reason 'expired' applied by persistence). EXPIRE
+        // is UNGATED, like MARK_PAID: it is fired by an external checker comparing
+        // a persisted deadline (lastActivityAt + INACTIVITY_MS) to the wall clock,
+        // not by an actor and not by an in-process timer. `closed` (terminal) has
+        // no EXPIRE.
         draft: {
-          on: { SUBMIT: { target: 'submitted', guard: 'hasPermission' } },
-          after: { INACTIVITY_TIMEOUT: { target: 'closed' } },
+          on: {
+            SUBMIT: { target: 'submitted', guard: 'hasPermission' },
+            EXPIRE: 'closed',
+          },
         },
         submitted: {
-          on: { START_TRIAGE: { target: 'triage', guard: 'hasPermission' } },
+          on: {
+            START_TRIAGE: { target: 'triage', guard: 'hasPermission' },
+            EXPIRE: 'closed',
+          },
         },
         triage: {
           on: {
             REQUEST_INFO: { target: 'needs_info', guard: 'hasPermission' },
             START_REVIEW: { target: 'under_review', guard: 'hasPermission' },
             REJECT: { target: 'rejected', guard: 'canReject' },
+            EXPIRE: 'closed',
           },
         },
         needs_info: {
           on: {
             PROVIDE_INFO: { target: 'triage', guard: 'hasPermission' },
             REJECT: { target: 'rejected', guard: 'canReject' },
+            EXPIRE: 'closed',
           },
         },
         under_review: {
@@ -131,14 +143,21 @@ export const claimMachine = setup({
               guard: and(['canApproveAuthority', stateIn({ fraudCheck: 'cleared' })]),
             },
             REJECT: { target: 'rejected', guard: 'canReject' },
+            EXPIRE: 'closed',
           },
         },
-        approved: { on: { MARK_PAID: 'paid' } }, // system event — no actor guard
+        approved: { on: { MARK_PAID: 'paid', EXPIRE: 'closed' } }, // system events — no actor guard
         paid: {
-          on: { CLOSE: { target: 'closed', guard: 'hasPermission' } },
+          on: {
+            CLOSE: { target: 'closed', guard: 'hasPermission' },
+            EXPIRE: 'closed',
+          },
         },
         rejected: {
-          on: { CLOSE: { target: 'closed', guard: 'hasPermission' } },
+          on: {
+            CLOSE: { target: 'closed', guard: 'hasPermission' },
+            EXPIRE: 'closed',
+          },
         },
         closed: {
           on: { REOPEN: { target: 'reopened', guard: 'hasPermission' } },
@@ -147,6 +166,7 @@ export const claimMachine = setup({
           on: {
             START_REVIEW: { target: 'under_review', guard: 'hasPermission' },
             REJECT: { target: 'rejected', guard: 'canReject' },
+            EXPIRE: 'closed',
           },
         },
       },

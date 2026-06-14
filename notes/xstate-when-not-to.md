@@ -131,6 +131,12 @@ was set to 1.`
   (a scheduled job / cron, or a "compute `expiresAt`, re-evaluate on next interaction or on a
   timer tick") — not an in-process `setTimeout`. `after` is right for short, interaction-scale
   delays (debounce, retry backoff, a few seconds/minutes), not days.
+- **Deeper reason (not just the overflow):** a machine *instance* is not a durable 90-day timer —
+  the process restarts/deploys long before then. Even if `setTimeout` could hold 90 days, you
+  wouldn't keep it in-process. So this project models §5 as a **system event** (`EXPIRE`) the
+  machine *reacts* to — fired by an external checker, exactly like `MARK_PAID` is fired by the
+  payment webhook. The machine owns the transition rule (`non-terminal + EXPIRE → closed`); an
+  outside "clock authority" owns *when*. (`claim.machine.ts`, E4.)
 - **Testing note:** verify the *logic* with XState's `SimulatedClock` (`createActor(machine, {
   clock })` + `clock.increment(ms)`), which doesn't use `setTimeout`, so it isn't subject to the
   overflow. That separates "is the transition modelled correctly?" (yes) from "can a real clock

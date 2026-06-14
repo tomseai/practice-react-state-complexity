@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createActor, SimulatedClock } from 'xstate';
-import {
-  claimMachine,
-  type ClaimContext,
-  type ClaimMachineEvent,
-  INACTIVITY_MS,
-} from './claim.machine';
+import { createActor } from 'xstate';
+import { claimMachine, type ClaimContext, type ClaimMachineEvent } from './claim.machine';
 import { TRANSITIONS, type ClaimEventType } from './claim.transitions';
 import { type Actor, type Permission } from './claim.guards';
 import type { Claim } from './claim.types';
@@ -254,56 +249,55 @@ describe('claimMachine E3b — APPROVE reads fraud from the REGION (cross-region
   });
 });
 
-describe('claimMachine E4 — temporal auto-archive (§5, after)', () => {
+describe('claimMachine E4 — auto-archive as the EXPIRE system event (§5)', () => {
+  // §5 expiry is NOT an in-process timer (a 90-day `after` can't survive process
+  // restarts and overflows setTimeout). The deadline is data (lastActivityAt +
+  // INACTIVITY_MS); an external checker fires EXPIRE, the same way the payment
+  // webhook fires MARK_PAID. The machine owns the transition rule, not the clock.
   const backboneOf = (actor: { getSnapshot(): { value: unknown } }): string =>
     (actor.getSnapshot().value as { backbone: string }).backbone;
-  const regionOf = (actor: { getSnapshot(): { value: unknown } }, region: string): string =>
-    (actor.getSnapshot().value as Record<string, string>)[region]!;
 
-  // XState's SimulatedClock drives delayed transitions without real setTimeout —
-  // which matters here: a real timer can't even hold INACTIVITY_MS (90 days >
-  // setTimeout's ~24.8-day cap; it overflows and fires almost immediately — see
-  // the machine note / xstate-when-not-to). The clock verifies the LOGIC; the
-  // overflow is a real-clock limitation documented separately.
-  function startWithClock() {
-    const clock = new SimulatedClock();
-    const actor = createActor(claimMachine, { input: PASS_CTX, clock }).start();
-    return { actor, clock };
+  function actorAt(status: ClaimStatus, ctx: ClaimContext = PASS_CTX) {
+    const snapshot = claimMachine.resolveState({ value: { backbone: status }, context: ctx });
+    return createActor(claimMachine, { snapshot, input: ctx }).start();
   }
 
-  it('an idle draft auto-archives to closed after the inactivity timeout', () => {
-    const { actor, clock } = startWithClock();
-    expect(backboneOf(actor)).toBe('draft');
-    clock.increment(INACTIVITY_MS);
-    expect(backboneOf(actor)).toBe('closed');
-    actor.stop();
+  const NON_TERMINAL: ClaimStatus[] = [
+    'draft',
+    'submitted',
+    'triage',
+    'needs_info',
+    'under_review',
+    'approved',
+    'paid',
+    'rejected',
+    'reopened',
+  ];
+
+  it('EXPIRE archives every non-terminal claim to closed', () => {
+    for (const status of NON_TERMINAL) {
+      const a = actorAt(status);
+      a.send({ type: 'EXPIRE' });
+      expect(backboneOf(a)).toBe('closed');
+      a.stop();
+    }
   });
 
-  it('does NOT auto-archive before the timeout elapses', () => {
-    const { actor, clock } = startWithClock();
-    clock.increment(INACTIVITY_MS - 1);
-    expect(backboneOf(actor)).toBe('draft');
-    actor.stop();
+  it('EXPIRE is a no-op on the terminal closed state', () => {
+    const a = actorAt('closed');
+    a.send({ type: 'EXPIRE' });
+    expect(backboneOf(a)).toBe('closed');
+    a.stop();
   });
 
-  it('leaving the state cancels its timer — SUBMIT before the timeout means no auto-archive', () => {
-    const { actor, clock } = startWithClock();
-    clock.increment(INACTIVITY_MS / 2);
-    actor.send({ type: 'SUBMIT' }); // → submitted; the draft timer is cancelled on exit
-    expect(backboneOf(actor)).toBe('submitted');
-    clock.increment(INACTIVITY_MS / 2);
-    expect(backboneOf(actor)).toBe('submitted'); // draft's auto-archive never fired
-    actor.stop();
-  });
-
-  it('LIMITATION (option A): sub-state activity does NOT reset the backbone timer', () => {
-    const { actor, clock } = startWithClock();
-    clock.increment(INACTIVITY_MS / 2);
-    actor.send({ type: 'UPLOAD' }); // documents axis advances; backbone stays draft, no re-entry
-    expect(backboneOf(actor)).toBe('draft');
-    expect(regionOf(actor, 'documents')).toBe('uploaded');
-    clock.increment(INACTIVITY_MS / 2); // 90d total in draft → fires
-    expect(backboneOf(actor)).toBe('closed'); // the upload did NOT keep the claim alive
-    actor.stop();
+  it('EXPIRE is ungated — a system event that fires with no actor permissions (like MARK_PAID)', () => {
+    const ctx: ClaimContext = {
+      actor: { ...PASS_ACTOR, permissions: new Set<Permission>() },
+      claim: PASS_CLAIM,
+    };
+    const a = actorAt('under_review', ctx);
+    a.send({ type: 'EXPIRE' });
+    expect(backboneOf(a)).toBe('closed');
+    a.stop();
   });
 });
