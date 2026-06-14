@@ -1,7 +1,8 @@
 # Phase F - Async chaos
 
-Status: in progress (2026-06-14) — F1 (concurrent edit) + F2 (out-of-order webhook) + F3 (session
-expiry) + F4 (retry/idempotency) done; F5–F6 next
+Status: DONE (2026-06-14) — F1 (concurrent edit) + F2 (out-of-order webhook) + F3 (session expiry) +
+F4 (retry/idempotency) + F5 (offline divergence / optimistic concurrency) done; F6 (two-tab) folded
+into F5 as a catalog note (same version mechanism; MSW can't share a server across tabs)
 Started: 2026-06-14
 
 ## Goal (from plan)
@@ -154,8 +155,61 @@ lives in the **request lifecycle layer**, not the domain machine. Catalogued as
 `async-bug-catalog.md` #8 (Prevention by the user). Commits: red `eb6b000`, green `87208c7`.
 70 unit + **9 e2e** green, `tsc` clean.
 
-## Next
+## F5 — offline divergence: optimistic concurrency on a value (done, 2026-06-14)
 
-F5 offline divergence · F6 two-tab writes.
+**Scenario.** Two writers change the **same field value** (`amount`) from the same base. The reviewer
+loads `CLM-2200` (5000, version 1) and edits to 7000; meanwhile another actor (or another tab, or a
+queued offline edit on reconnect) sets it to 8888 (version 2). The reviewer's save is based on the
+**stale** version 1. This is **not a transition** — the machine has nothing to say about a value edit;
+it is concurrency on a **value**, a separate axis.
+
+**Modelling forks (user).** (1) Version lives as a **transport ETag / If-Match**, NOT a domain field —
+consistent with "store = server, auth = own layer"; zero churn to the union + 70 tests. (2) **F6
+(two-tab) folded into F5 as a catalog note**, not a separate kata — same version mechanism, and MSW
+runs per-tab (handlers + store in each page's heap) so two tabs can't share a server through MSW.
+
+**Red baseline** (`86c34c9`): an amount edit surface (input + Save, gated to `under_review`) + the
+version plumbing (GET returns an `ETag`; `getClaim` surfaces it; `updateClaimAmount` echoes `If-Match`)
++ reducer `version`/`draftAmount`/save events (incl. an unused `SAVE_CONFLICT`) + fixture `CLM-2200` +
+`e2e/edit-offline-divergence.spec.ts`. The PATCH handler is NAIVE last-write-wins (ignores If-Match).
+RED: a concurrent 8888 is silently clobbered by a stale save of 7000 (lost update).
+
+**Diagnosis (user).** Distinguish the axis: a **state change** → reject the stale call + update the
+claim in state; a **value** → show the conflict and let the user confirm the overwrite. Mechanism:
+send the base version; the server rejects a write whose version is behind the current one. And: at 409
+we can still overwrite — the 409 forbids a **blind** overwrite, not overwriting itself.
+
+**Fix.**
+- `lib/mocks/handlers.ts` — the PATCH honours `If-Match`: a stale base version → **409** + the current
+  state + `ETag`, instead of clobbering.
+- `claimDetailReducer.ts` — `SAVE_CONFLICT` adopts the server's current claim + version (re-base) but
+  **keeps the user's pending draft**, so a second Save is a **consented, version-safe** overwrite.
+- A second e2e proves the consented overwrite path (re-based save → server becomes 7000).
+
+**Lesson banked.** Concurrency on a **value** is a different axis from legality of a **transition**:
+the machine guards transitions; value edits need a version token on the transport (ETag/If-Match or a
+`version` column). The server must **refuse, not clobber**, a stale write; the client reconciles. The
+bug↔feature line is **consent**: a blind overwrite is a lost update, an informed (re-based) overwrite
+is a deliberate choice. Catalogued as `async-bug-catalog.md` #9 (Prevention by the user), with F6
+(two-tab) folded in as a note. Commits: red `86c34c9`, green `7e5ba71`. 70 unit + **11 e2e** green,
+`tsc` clean.
+
+## F6 — two-tab writes (folded into F5)
+
+Not a separate kata. Two tabs editing the same claim are just two writers from the same base: the
+second tab's save carries a stale version → the **same 409 → reconcile** as F5. The version check
+protects regardless of *how many* tabs or *why* the base went stale. A cross-tab proactive refresh
+(`BroadcastChannel` / `storage` event) is a UX nicety on top, not the safety net. **MSW boundary:**
+MSW handlers + store run in each tab's page heap, so two tabs cannot share a server through MSW — which
+is why F6 is a note here rather than its own harness. Captured in `async-bug-catalog.md` #9.
+
+## Phase F complete
+
+F1–F5 katas done + F6 as a note → **Phase F (async chaos) COMPLETE**. Catalog #5–#9 added (Preventions
+by the user). The throughline: a model proven synchronously in A–E is necessary but not sufficient;
+robustness lives in the **layers around the machine** — request lifecycle (retry/idempotency #8),
+record concurrency (reconcile #5, version #9), ingestion boundaries (the rules at every door #6),
+cross-cutting auth (#7). Strong material for the Phase G capstone (`state-kinds-synthesis.md`). Next:
+Phase F/G check-in.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).

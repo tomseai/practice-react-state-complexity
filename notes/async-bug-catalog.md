@@ -314,3 +314,55 @@
 - **Prevention:** an idempotency key is sent (the same one on the original and the retry), and the
   server returns the already-produced `approved` result instead of applying the transition a second
   time — so a retried request fires the transition exactly once.
+
+---
+
+## #9 — Stale edit clobbers a newer value: optimistic concurrency on a field (not a transition)
+
+- **Context:** two writers change the **same field value** (here: a claim's `amount`) based on the
+  same starting point. One loads `amount = 5000` and edits to `7000`; meanwhile another actor (or the
+  same user in **another tab**, or a queued offline edit on reconnect) sets it to `8888`. This is NOT
+  a status transition — the state machine has nothing to say about a value edit; it is **concurrency
+  on a value**, a separate axis.
+- **Symptom:** the second save is based on a **stale snapshot**, and last-write-wins applies it
+  blindly → the newer `8888` is silently overwritten with `7000` (a **lost update**). No error, no
+  trace; the actor who wrote `8888` never learns it was discarded.
+- **Repro:** `claims/e2e/edit-offline-divergence.spec.ts` + fixture `CLM-2200` — load (version 1), a
+  concurrent edit advances the server to `8888` (version 2), then a save based on version 1 must be
+  refused so `8888` survives. A second test proves a re-based save then **knowingly** overwrites.
+  RED before the fix: the naive PATCH ignores the base version → server ends at `7000`.
+- **Root cause:** the write carried **no base version**, so the server could not tell a fresh write
+  from one built on data that had since moved. Distinct from #5 (a stale *transition* — approve on a
+  changed claim): this is a stale *value edit*, and the defence lives in the **transport layer**
+  (a version token), not the domain machine.
+- **Fix pattern — optimistic concurrency (ETag / If-Match):**
+  ```ts
+  // load carries the version as an ETag (a TRANSPORT token, not domain state)
+  const { claim, version } = await getClaim(id);            // ETag → version
+  // the write echoes the base version it saw
+  await fetch(url, { method: 'PATCH', headers: { 'If-Match': String(version) }, … });
+  // server refuses a stale write instead of clobbering
+  if (Number(ifMatch) !== currentVersion) return json(current, { status: 409, ETag: currentVersion });
+  // client reconciles: adopt the server's current claim + version (re-base) …
+  case 'SAVE_CONFLICT': return { ...state, claim: server.claim, version: server.version, /* KEEP draft */ };
+  ```
+  Crucially the 409 forbids a **blind** overwrite, not overwriting itself: after reconciling to the
+  fresh version the client **keeps the user's draft**, so a second save is a **consented,
+  version-safe** overwrite — bug (silent clobber) vs feature (informed overwrite) is exactly the
+  presence of **consent**.
+- **Two-tab writes (F6) — same mechanism.** The same claim open in two tabs is just two writers: the
+  second tab saves on a stale version → the same 409 → reconcile. The version check protects
+  regardless of *how many* tabs or *why* the base went stale (offline gap, parallel tab, other actor).
+  A cross-tab proactive refresh (`BroadcastChannel` / `storage` event) is a UX nicety **on top** —
+  it warns a tab sooner — but it is not the safety net; the server-side version check is.
+  *(MSW boundary, noted honestly: MSW handlers + store run in each tab's page heap, so two tabs cannot
+  share a server through MSW — hence F6 is covered here as a note, not a separate harness.)*
+- **Transferable note:** classify the write by its axis — a **transition** (legality / the machine)
+  vs a **value edit** (concurrency / a version token). For value edits across any boundary (multi-tab,
+  multi-user, offline-then-sync) attach a version (ETag/If-Match or a `version` column) and have the
+  server **refuse, not clobber**, a stale write; the client reconciles. Last-write-wins is only safe
+  when a lost update is genuinely acceptable.
+- **Prevention:** split by what is being written. For a **state change**, reject the second (stale)
+  call and update the claim in state to the server's current value. For a **value**, show the user the
+  conflict and let them confirm they want to save their new value. Either way the write carries its
+  base **version**, and the server rejects it when that version is behind the current one.

@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph) + E6 (UI wiring — machine as decision oracle). PHASE E COMPLETE. Phase E/F check-in passed → Phase F (async chaos) in progress: F1 (concurrent edit — 409 reconcile) + F2 (out-of-order webhook — guard the ingestion boundary with the §2 rules) + F3 (session expiry mid-transition — 401 routed to an app-level session layer, NOT the claim reducer; re-auth reloads from the server) + F4 (retry/idempotency — a lost RESPONSE is retried but a keyless retry double-fires; idempotency key generated once + deduped server-side) done; F5–F6 next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph) + E6 (UI wiring — machine as decision oracle). PHASE E COMPLETE. Phase E/F check-in passed → Phase F (async chaos) in progress: F1 (concurrent edit — 409 reconcile) + F2 (out-of-order webhook — guard the ingestion boundary with the §2 rules) + F3 (session expiry mid-transition — 401 routed to an app-level session layer, NOT the claim reducer; re-auth reloads from the server) + F4 (retry/idempotency — a lost RESPONSE is retried but a keyless retry double-fires; idempotency key generated once + deduped server-side) + F5 (offline divergence — optimistic concurrency on a VALUE: version as a transport ETag/If-Match; server refuses a stale write with 409; client reconciles + allows a consented re-based overwrite) + F6 (two-tab — folded into F5 as a catalog note; same version mechanism; MSW can't share a server across tabs). PHASE F COMPLETE. Next: Phase F/G check-in → Phase G (distillation / capstone).** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -222,7 +222,7 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Phase F - Async chaos
 
-- [async-chaos](logs/phase-f-async-chaos.md) - **in progress** - 2026-06-14 - F1 done: concurrent
+- [async-chaos](logs/phase-f-async-chaos.md) - **done** - 2026-06-14 - F1 done: concurrent
   edit / optimism vs authority — fixture `CLM-7700` approve returns 409 with the server's current
   state; client reconciles (ClaimConflictError + `APPROVE_CONFLICT` event) instead of staying stale.
   Red `4ce4fa8`, fix `c3673f0`. 70 unit + 5 e2e green. Catalog #5. F2 done: out-of-order webhook —
@@ -242,7 +242,14 @@ After each commit, update the **Current state** line above + the relevant index 
   on both attempts; handler dedupes (`approveByKey`) → returns the stored result without re-applying
   (`applied === 1`). A `canFire` guard alone wouldn't fix it (the retry'd 409 would misread as an F1
   conflict on the actor's own approval). Red `eb6b000`, fix `87208c7`. 70 unit + 9 e2e green.
-  Catalog #8. Next: F5–F6.
+  Catalog #8. F5 done: offline divergence — optimistic concurrency on a VALUE (amount edit, not a
+  transition). Version as a transport ETag/If-Match (user fork: not a domain field). Naive PATCH was
+  last-write-wins → a stale save clobbered a concurrent change (fixture `CLM-2200`). Fix: server honours
+  If-Match → 409 + current state; client `SAVE_CONFLICT` re-bases on the fresh version but KEEPS the
+  draft → a second Save is a consented, version-safe overwrite (409 forbids a BLIND overwrite, not
+  overwriting). Two e2e (no-clobber + consented overwrite). Red `86c34c9`, fix `7e5ba71`. Catalog #9.
+  F6 (two-tab) folded into F5 as a catalog note (same version mechanism; MSW runs per-tab so it can't
+  share a server across tabs). 70 unit + 11 e2e green. **PHASE F COMPLETE.** Next: Phase F/G check-in.
 
 ## Reference artifact seeds (refined in Phase G)
 
@@ -279,5 +286,8 @@ After each commit, update the **Current state** line above + the relevant index 
   it to a session boundary and reload from the server, don't put a flag in the reducer), **#8 retry
   without idempotency key** (a lost RESPONSE is retried but a keyless retry double-fires the
   transition; one key generated outside the retry loop + sent on both attempts + deduped server-side →
-  fires once; legality guards illegal transitions, idempotency guards duplicate ones). Preventions
-  written by the user. Real catalogue entries, not seeds.
+  fires once; legality guards illegal transitions, idempotency guards duplicate ones), **#9 stale edit
+  / optimistic concurrency on a value** (a value edit is a different axis from a transition; attach a
+  version ETag/If-Match, the server refuses a stale write with 409, the client reconciles; a blind
+  overwrite is a lost update, a consented re-based overwrite is fine — F6 two-tab folded in as a note).
+  Preventions written by the user. Real catalogue entries, not seeds.
