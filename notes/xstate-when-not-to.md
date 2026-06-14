@@ -111,6 +111,42 @@ them by hand on a manual reducer is the Phase C pain we're meant to feel.
 
 ---
 
+## Feature limits found in practice (Phase E)
+
+Not "XState is overkill" but "this specific XState feature does not fit the requirement" — the
+honest negative space, discovered while building (§5 auto-archive as `after` delayed transitions).
+
+### A. `after` (delayed transitions) can't hold long, real-world delays
+
+`after` schedules on the actor's clock, which by default is `setTimeout`. `setTimeout` caps at a
+**32-bit signed int of milliseconds (~24.8 days)**; anything larger overflows and is clamped to
+`1ms` — so it fires **almost immediately**. The claim's §5 rule is **90 days**
+(`90*24*60*60*1000 = 7_776_000_000`), well past the cap. Node even warns:
+`TimeoutOverflowWarning: 7776000000 does not fit into a 32-bit signed integer. Timeout duration
+was set to 1.`
+
+- **Consequence:** a literal `after: { '90-days': … }` is silently broken on a real clock — the
+  claim auto-archives at once, not in 90 days.
+- **What to do instead:** long timeouts belong to a **persisted deadline + a periodic checker**
+  (a scheduled job / cron, or a "compute `expiresAt`, re-evaluate on next interaction or on a
+  timer tick") — not an in-process `setTimeout`. `after` is right for short, interaction-scale
+  delays (debounce, retry backoff, a few seconds/minutes), not days.
+- **Testing note:** verify the *logic* with XState's `SimulatedClock` (`createActor(machine, {
+  clock })` + `clock.increment(ms)`), which doesn't use `setTimeout`, so it isn't subject to the
+  overflow. That separates "is the transition modelled correctly?" (yes) from "can a real clock
+  deliver this delay?" (no).
+
+### B. `after` is state-scoped, not whole-entity-scoped
+
+`after` measures time since the **state node was entered**, and resets only on re-entry of that
+node. The §5 rule is "no activity for 90 days" where *activity = any status OR any sub-state
+change*. With parallel regions, a `documents`/`payment`/`fraud_check` event does **not** re-enter
+the backbone state, so it does **not** reset the backbone's `after` (proven by a test: `UPLOAD`
+during a `draft` does not extend its auto-archive). Modelling true whole-entity inactivity needs a
+dedicated **inactivity-timer reset on every event** (an actor/region that all events ping), not a
+per-state `after`. Per-state `after` is simpler and often good enough — but know which one the
+requirement actually asks for.
+
 ## TODO for Phase G
 
 - [ ] Replace these claims with before/after code + a repro test for each.

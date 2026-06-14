@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { createActor } from 'xstate';
-import { claimMachine, type ClaimContext, type ClaimMachineEvent } from './claim.machine';
+import { createActor, SimulatedClock } from 'xstate';
+import {
+  claimMachine,
+  type ClaimContext,
+  type ClaimMachineEvent,
+  INACTIVITY_MS,
+} from './claim.machine';
 import { TRANSITIONS, type ClaimEventType } from './claim.transitions';
 import { type Actor, type Permission } from './claim.guards';
 import type { Claim } from './claim.types';
@@ -246,5 +251,59 @@ describe('claimMachine E3b — APPROVE reads fraud from the REGION (cross-region
     a.send({ type: 'APPROVE' });
     expect(backboneOf(a)).toBe('approved'); // now the cross-region guard passes
     a.stop();
+  });
+});
+
+describe('claimMachine E4 — temporal auto-archive (§5, after)', () => {
+  const backboneOf = (actor: { getSnapshot(): { value: unknown } }): string =>
+    (actor.getSnapshot().value as { backbone: string }).backbone;
+  const regionOf = (actor: { getSnapshot(): { value: unknown } }, region: string): string =>
+    (actor.getSnapshot().value as Record<string, string>)[region]!;
+
+  // XState's SimulatedClock drives delayed transitions without real setTimeout —
+  // which matters here: a real timer can't even hold INACTIVITY_MS (90 days >
+  // setTimeout's ~24.8-day cap; it overflows and fires almost immediately — see
+  // the machine note / xstate-when-not-to). The clock verifies the LOGIC; the
+  // overflow is a real-clock limitation documented separately.
+  function startWithClock() {
+    const clock = new SimulatedClock();
+    const actor = createActor(claimMachine, { input: PASS_CTX, clock }).start();
+    return { actor, clock };
+  }
+
+  it('an idle draft auto-archives to closed after the inactivity timeout', () => {
+    const { actor, clock } = startWithClock();
+    expect(backboneOf(actor)).toBe('draft');
+    clock.increment(INACTIVITY_MS);
+    expect(backboneOf(actor)).toBe('closed');
+    actor.stop();
+  });
+
+  it('does NOT auto-archive before the timeout elapses', () => {
+    const { actor, clock } = startWithClock();
+    clock.increment(INACTIVITY_MS - 1);
+    expect(backboneOf(actor)).toBe('draft');
+    actor.stop();
+  });
+
+  it('leaving the state cancels its timer — SUBMIT before the timeout means no auto-archive', () => {
+    const { actor, clock } = startWithClock();
+    clock.increment(INACTIVITY_MS / 2);
+    actor.send({ type: 'SUBMIT' }); // → submitted; the draft timer is cancelled on exit
+    expect(backboneOf(actor)).toBe('submitted');
+    clock.increment(INACTIVITY_MS / 2);
+    expect(backboneOf(actor)).toBe('submitted'); // draft's auto-archive never fired
+    actor.stop();
+  });
+
+  it('LIMITATION (option A): sub-state activity does NOT reset the backbone timer', () => {
+    const { actor, clock } = startWithClock();
+    clock.increment(INACTIVITY_MS / 2);
+    actor.send({ type: 'UPLOAD' }); // documents axis advances; backbone stays draft, no re-entry
+    expect(backboneOf(actor)).toBe('draft');
+    expect(regionOf(actor, 'documents')).toBe('uploaded');
+    clock.increment(INACTIVITY_MS / 2); // 90d total in draft → fires
+    expect(backboneOf(actor)).toBe('closed'); // the upload did NOT keep the claim alive
+    actor.stop();
   });
 });
