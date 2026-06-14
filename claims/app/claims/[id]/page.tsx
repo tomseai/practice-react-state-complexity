@@ -2,9 +2,10 @@
 
 import { useEffect, useReducer, useRef } from 'react';
 import { useParams } from 'next/navigation';
-import { getClaim, approveClaim, ClaimConflictError } from '@/lib/api';
+import { getClaim, approveClaim, ClaimConflictError, SessionExpiredError } from '@/lib/api';
 import { canFireOnMachine } from '@/domain/claim.machine.decide';
 import { CURRENT_ACTOR } from '@/lib/current-actor';
+import { useSession } from '@/lib/session';
 import { ClaimDetailView } from '../_components/ClaimDetailView';
 import { claimDetailReducer, initialClaimDetailState } from './claimDetailReducer';
 
@@ -19,11 +20,17 @@ export default function ClaimDetailPage() {
 
   const [state, dispatch] = useReducer(claimDetailReducer, initialClaimDetailState);
 
+  // F3: the app-level session layer (NOT domain state). The page only READS it —
+  // gates actions on `expired` and keys its reload off `epoch`.
+  const session = useSession();
+
   // Synchronous double-fire guard — still needed: a same-task double-click beats
   // any render-driven state, so it beats a dispatched event too.
   const approveInFlight = useRef(false);
 
   // Load the claim. Aborts on id change / unmount so a stale result can't land (#3).
+  // Re-runs on session.epoch too: after a re-auth we RELOAD from the server rather
+  // than trust the stale in-memory snapshot from before the session gap (F3).
   useEffect(() => {
     if (!params?.id) return;
 
@@ -41,15 +48,19 @@ export default function ClaimDetailPage() {
       });
 
     return () => controller.abort();
-  }, [params?.id]);
+  }, [params?.id, session.epoch]);
 
   // Derived, not stored: the machine decides legality + authorization (it
   // rehydrates from the claim and answers `.can('APPROVE')`), plus "not already in
-  // flight". The single source of truth is the loaded claim + the reducer status;
-  // the machine is a pure decision function over them.
-  const isApproving = state.status === 'approving';
+  // flight". An expired session gates EVERY transition (read from the session
+  // layer, not owned here). While expired we also don't surface "approving": the
+  // attempt was cut short by auth, the reload after re-auth resets the status.
+  const isApproving = state.status === 'approving' && !session.expired;
   const canApprove =
-    state.claim != null && !isApproving && canFireOnMachine(state.claim, CURRENT_ACTOR, 'APPROVE');
+    state.claim != null &&
+    !isApproving &&
+    !session.expired &&
+    canFireOnMachine(state.claim, CURRENT_ACTOR, 'APPROVE');
 
   const handleApprove = () => {
     if (!params?.id || !canApprove || approveInFlight.current) return;
@@ -60,10 +71,14 @@ export default function ClaimDetailPage() {
     approveClaim(params.id)
       .then((updated) => dispatch({ type: 'APPROVE_SUCCEEDED', claim: updated }))
       .catch((e: unknown) => {
-        // Split by error type: a 409 conflict is NOT a retryable failure — it
-        // carries the server's current claim, so we RECONCILE to it (optimism
-        // vs authority). Everything else stays the retryable error path (#2).
-        if (e instanceof ClaimConflictError) {
+        // Split by what actually broke:
+        //   401 → the ACTOR's session lapsed: hand it to the session layer
+        //         (re-auth + reload), never into the claim's domain state.
+        //   409 → the CLAIM changed: reconcile to the server's current state.
+        //   else → the REQUEST failed: retryable error (#2).
+        if (e instanceof SessionExpiredError) {
+          session.expire();
+        } else if (e instanceof ClaimConflictError) {
           dispatch({ type: 'APPROVE_CONFLICT', claim: e.current });
         } else {
           dispatch({

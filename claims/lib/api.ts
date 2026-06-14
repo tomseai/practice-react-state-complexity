@@ -20,6 +20,17 @@ export class ClaimConflictError extends Error {
   }
 }
 
+// A 401 on a transition = the session expired mid-flight. Categorically different
+// from a 409 (the claim changed → reconcile) or a 500 (retryable): it's about the
+// ACTOR's authority, not the record or the request. The caller routes it to the
+// SESSION layer (re-auth + reload), never into the claim's domain state.
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('Your session has expired');
+    this.name = 'SessionExpiredError';
+  }
+}
+
 export function listClaims(): Promise<Claim[]> {
   return fetch('/api/claims').then((r) => asJson<Claim[]>(r));
 }
@@ -36,6 +47,9 @@ export function getClaim(id: string, signal?: AbortSignal): Promise<Claim> {
  *  concurrent edit: reject with ClaimConflictError carrying the current state. */
 export function approveClaim(id: string): Promise<Claim> {
   return fetch(`/api/claims/${id}/approve`, { method: 'POST' }).then(async (r) => {
+    if (r.status === 401) {
+      throw new SessionExpiredError();
+    }
     if (r.status === 409) {
       throw new ClaimConflictError((await r.json()) as Claim);
     }

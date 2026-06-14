@@ -43,4 +43,12 @@ test('an expired session mid-approve prompts re-auth, not a generic error', asyn
   // …and the claim itself never changed (401 ≠ 409): the view stays current,
   // there is nothing to reconcile.
   await expect(page.locator('dd code').first()).toHaveText('under_review');
+
+  // Recovery = re-establish from the server, not resume from the stale snapshot:
+  // signing in reloads the claim and clears the prompt, and the view is actionable
+  // again (Approve re-enabled on the freshly-loaded, still-approvable claim).
+  await page.getByRole('button', { name: 'Sign in again' }).click();
+  await expect(page.getByText(/session (has )?expired/i)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  await expect(page.locator('dd code').first()).toHaveText('under_review');
 });
