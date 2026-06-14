@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states E3a + cross-region guard E3b: APPROVE reads fraud from the fraudCheck region) done; E4/E5 next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (temporal auto-archive via `after`) done; E5/E6 next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -111,8 +111,16 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   authority from `context`, fraud from the **fraudCheck REGION** (region now authoritative). Tests:
   `machineNext` restores `fraudCheck:'cleared'`; new E3b describe proves a `flagged` region blocks
   APPROVE even when `context.claim` says cleared, and an end-to-end `idle→START_CHECK→CLEARED→APPROVE`
-  flow fires only after the region clears. 61 unit green, `tsc` clean. Commit E3b = `6a5562e`. Next: E4
-  (history/temporal/actors) / E5 (visualize) / E6 (UI wiring).
+  flow fires only after the region clears. 61 unit green, `tsc` clean. Commit E3b = `6a5562e`. **E4 DONE —
+  temporal auto-archive (§5) via `after`.** Option A (per-status delayed transition), worked on `draft`
+  (`after: { INACTIVITY_TIMEOUT: 'closed' }`, delay = `INACTIVITY_MS` 90 days); history/actors NOT forced
+  (history doesn't fit a flat backbone; request-as-actor → E6). User chose (ii) — draft demo + findings,
+  not fanned out. **The real value = two honest XState feature limits** (→ `xstate-when-not-to.md`):
+  (A) `after` can't hold long delays — 90 days > setTimeout's ~24.8-day cap → overflows, fires ~immediately
+  (Node `TimeoutOverflowWarning`); long timeouts need a persisted deadline + checker. (B) `after` is
+  state-scoped, not whole-entity — sub-state activity (UPLOAD) doesn't reset the backbone timer (≠ §5's
+  "any activity"). Tests use XState `SimulatedClock` (no setTimeout → immune to overflow): fires after /
+  not before the timeout, leaving cancels, limitation proven. 65 unit green, `tsc` clean. Commit E4 = `77723c2`.
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -164,7 +172,9 @@ After each commit, update the **Current state** line above + the relevant index 
   terminals — XState throws at creation); orthogonality "three clocks" test. 57 unit green, commit `8339f2a`.
   E3b done: cross-region guard — APPROVE = `and(['canApproveAuthority', stateIn({fraudCheck:'cleared'})])`
   (authority from context, fraud from the region; `canApprove` split, UI unchanged); 61 unit green,
-  commit `6a5562e`. Next: E4/E5/E6.
+  commit `6a5562e`. E4 done: §5 auto-archive via `after` (option A, worked on `draft`); two `xstate-when-not-to`
+  findings — `after` overflows >24.8d, and is state-scoped not whole-entity; tested via `SimulatedClock`.
+  65 unit green, commit `77723c2`. Next: E5 (visualize) / E6 (UI wiring).
 
 ## Reference artifact seeds (refined in Phase G)
 
@@ -176,7 +186,9 @@ After each commit, update the **Current state** line above + the relevant index 
 - `notes/xstate-when-not-to.md` - **seed** - 2026-06-01 - store-vs-machine distinction +
   themes captured from a discussion of recent @DavidKPiano tweets (.can / schemas / agents /
   workflows-as-data / Gherkin=FSM). Now also notes event-level `.can()` vs field-level
-  derived rules. Not the finished artifact.
+  derived rules. Plus (2026-06-14, Phase E4) a **"Feature limits found in practice"** section:
+  `after` can't hold long delays (setTimeout ~24.8d cap → overflow) and is state-scoped, not
+  whole-entity. Not the finished artifact.
 - `notes/impossible-states-catalog.md` - **started** - 2026-06-13 - PRIMARY ARTIFACT created as a
   Phase D side-quest. 4 transferable type patterns — #1 variant-carries-required-data, #2
   narrow-an-axis-only-when-invariant, #3 exhaustive `never`, #4 over-constraining-is-a-bug-too — plus

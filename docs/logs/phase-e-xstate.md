@@ -1,6 +1,6 @@
 # Phase E - XState v5
 
-Status: in progress (2026-06-14) — E1 + E2 + E3 (parallel sub-states + cross-region guard) done; E4/E5 next
+Status: in progress (2026-06-14) — E1 + E2 + E3 + E4 (temporal auto-archive) done; E5/E6 next
 Started: 2026-06-13
 
 ## Goal (from plan)
@@ -138,12 +138,39 @@ though* `context.claim` says cleared; `idle` blocks; `cleared` allows; and an en
 
 Commit E3b = `6a5562e`.
 
+## Step E4 — Temporal auto-archive (§5) via `after` (done, 2026-06-14)
+
+Option A (user's call): per-status `after` delayed transitions, worked on `draft` (an abandoned
+draft auto-closes). Named delay `INACTIVITY_TIMEOUT` (= exported `INACTIVITY_MS`, 90 days);
+`draft.after = { INACTIVITY_TIMEOUT: { target: 'closed' } }`. History states + invoked actors were
+deliberately NOT forced: history doesn't map to a flat backbone (no nested compound state to
+remember); the async request-as-actor belongs to E6 (UI wiring).
+
+User chose (ii): the `draft` demo + the findings are enough — not fanned out to every non-terminal
+state (the overflow finding below dominates the mechanical repetition anyway).
+
+The real value of E4 = two honest XState feature limits (now in `xstate-when-not-to.md`, "Feature
+limits found in practice"):
+1. **`after` can't hold long delays.** 90 days > setTimeout's ~24.8-day (2^31-1 ms) cap → overflows,
+   clamps to 1ms, fires almost immediately (Node: `TimeoutOverflowWarning … set to 1`). Long
+   timeouts need a persisted deadline + a periodic checker, not in-process `after`.
+2. **`after` is state-scoped, not whole-entity.** It resets only on backbone re-entry, so sub-state
+   activity (a documents UPLOAD) does NOT keep the claim alive — diverges from §5's "any activity".
+   Whole-entity inactivity needs a reset-on-every-event timer.
+
+Tests (`claim.machine.test.ts`): an E4 describe driven by XState's **`SimulatedClock`** (no
+`setTimeout`, so immune to the overflow) — auto-archives after the timeout, not before; leaving the
+state cancels the timer; and the limitation test (UPLOAD during draft does not extend it). **65 unit
+green** (61 → +4); `tsc` clean. Banked: test XState delays with `SimulatedClock` +
+`clock.increment(ms)`, not real/fake `setTimeout`.
+
+Commit E4 = `77723c2`.
+
 ## Next
 
-E4 — history / temporal / spawned actors (e.g. §5's 90-day auto-archive as a delayed transition;
-a fetch/approve as an invoked actor). E5 — visualize + simulate (Stately / inspector), optionally
-generate the matrix from `@xstate/graph`. E6 (optional) — wire the machine into the UI, compare to the
-manual `canPerform`. (documents/payment cross-region guards can follow the E3b `stateIn` pattern if a
-transition needs them.)
+E5 — visualize + simulate (Stately / inspector), optionally generate the §2 matrix from
+`@xstate/graph`. E6 (optional) — wire the machine into the UI, compare to the manual `canPerform`
+(and the request-as-invoked-actor lands here). documents/payment cross-region guards can follow the
+E3b `stateIn` pattern if a transition needs them.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).
