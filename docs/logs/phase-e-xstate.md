@@ -138,8 +138,9 @@ though* `context.claim` says cleared; `idle` blocks; `cleared` allows; and an en
 
 Commit E3b = `6a5562e`.
 
-## Step E4 — Temporal auto-archive (§5) via `after` (done, 2026-06-14)
+## Step E4 — Temporal auto-archive (§5): `after` explored, then corrected to an EXPIRE event (done, 2026-06-14)
 
+**First attempt (per-status `after`)** — kept in the history because it produced the findings.
 Option A (user's call): per-status `after` delayed transitions, worked on `draft` (an abandoned
 draft auto-closes). Named delay `INACTIVITY_TIMEOUT` (= exported `INACTIVITY_MS`, 90 days);
 `draft.after = { INACTIVITY_TIMEOUT: { target: 'closed' } }`. History states + invoked actors were
@@ -164,7 +165,26 @@ state cancels the timer; and the limitation test (UPLOAD during draft does not e
 green** (61 → +4); `tsc` clean. Banked: test XState delays with `SimulatedClock` +
 `clock.increment(ms)`, not real/fake `setTimeout`.
 
-Commit E4 = `77723c2`.
+Commit (after-attempt) = `77723c2`.
+
+**Correction — §5 as an EXPIRE system event (the right model).** User's insight: a state-machine
+instance should not *drive* a 90-day delay at all — the actor doesn't live that long (restarts/
+deploys), so it isn't a durable timer (the overflow is just the symptom). §5 itself says temporal
+transitions are "system-owned … representable as a normal event, not a special case" — the same
+category as `MARK_PAID` (webhook). So:
+
+- Added `SystemEventType = 'EXPIRE'`; removed the `after`/`delays`. Every NON-TERMINAL backbone state
+  now has `EXPIRE: 'closed'` (ungated, like MARK_PAID); `closed` has none. `INACTIVITY_MS` is kept as
+  DATA — the span an external checker uses to compute `expiresAt = lastActivityAt + INACTIVITY_MS` and
+  then fire `EXPIRE` (scheduled job / lazy check). The machine owns the transition rule; an outside
+  "clock authority" owns *when*.
+- Tests: replaced the SimulatedClock suite with EXPIRE-event tests — EXPIRE archives every
+  non-terminal state to closed, no-ops on closed, fires with zero permissions (system event).
+  **64 unit green; `tsc` clean; no more `TimeoutOverflowWarning`.**
+- The two `after` findings stay in `xstate-when-not-to.md` as the negative-space record; that note now
+  also states the EXPIRE-event resolution.
+
+Commit E4 correction = `cf20cc3`.
 
 ## Next
 

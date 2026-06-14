@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (temporal auto-archive via `after`) done; E5/E6 next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (temporal auto-archive — §5 as an EXPIRE system event) done; E5/E6 next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -120,7 +120,14 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   (Node `TimeoutOverflowWarning`); long timeouts need a persisted deadline + checker. (B) `after` is
   state-scoped, not whole-entity — sub-state activity (UPLOAD) doesn't reset the backbone timer (≠ §5's
   "any activity"). Tests use XState `SimulatedClock` (no setTimeout → immune to overflow): fires after /
-  not before the timeout, leaving cancels, limitation proven. 65 unit green, `tsc` clean. Commit E4 = `77723c2`.
+  not before the timeout, leaving cancels, limitation proven. 65 unit green, `tsc` clean. Commit (after-attempt)
+  = `77723c2`. **E4 CORRECTED — §5 as an EXPIRE system event (right model).** User's insight: a machine
+  instance shouldn't *drive* a 90-day delay (actor doesn't survive that long; overflow is just the symptom),
+  and §5 itself says temporal = "a normal event, not a special case" — same category as `MARK_PAID`. Removed
+  `after`/`delays`, added `SystemEventType='EXPIRE'`; every non-terminal state has `EXPIRE: 'closed'` (ungated);
+  `INACTIVITY_MS` kept as DATA for an external checker (`expiresAt = lastActivityAt + INACTIVITY_MS` → fire
+  EXPIRE). EXPIRE-event tests replace the SimulatedClock suite. 64 unit green, `tsc` clean, no more overflow
+  warning. Commit E4 correction = `cf20cc3`.
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -174,7 +181,9 @@ After each commit, update the **Current state** line above + the relevant index 
   (authority from context, fraud from the region; `canApprove` split, UI unchanged); 61 unit green,
   commit `6a5562e`. E4 done: §5 auto-archive via `after` (option A, worked on `draft`); two `xstate-when-not-to`
   findings — `after` overflows >24.8d, and is state-scoped not whole-entity; tested via `SimulatedClock`.
-  65 unit green, commit `77723c2`. Next: E5 (visualize) / E6 (UI wiring).
+  then corrected: §5 modeled as an `EXPIRE` system event (ungated, like MARK_PAID) on every non-terminal
+  state — a machine shouldn't drive a 90-day timer; an external checker fires EXPIRE. 64 unit green, commits
+  `77723c2` (after-attempt) → `cf20cc3` (correction). Next: E5 (visualize) / E6 (UI wiring).
 
 ## Reference artifact seeds (refined in Phase G)
 
