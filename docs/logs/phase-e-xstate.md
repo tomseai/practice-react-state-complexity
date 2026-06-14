@@ -1,6 +1,6 @@
 # Phase E - XState v5
 
-Status: in progress (2026-06-13) — E1 (backbone) + E2 (guards) done; parallel sub-states (E3) next
+Status: in progress (2026-06-14) — E1 + E2 + E3a (parallel sub-states) done; cross-region guard (E3b) next
 Started: 2026-06-13
 
 ## Goal (from plan)
@@ -86,10 +86,41 @@ MARK_PAID fires even for an actor with NO permissions (proving it's ungated). **
 
 Commit E2 = `5675121`.
 
+## Step E3a — Parallel sub-states (§3) (done, 2026-06-14)
+
+Restructured `claim.machine.ts` from a flat backbone into `type: 'parallel'` with four regions:
+`backbone` (the E1/E2 machine moved in unchanged — guards intact), `fraudCheck` (worked example),
+plus `documents` and `payment` (**user modelled** from §3). The machine VALUE is now an object
+`{ backbone, documents, payment, fraudCheck }`; an event is offered to every region and handled only
+where a transition matches (event names are distinct per axis, so no collision). New `SubStateEventType`
+(UPLOAD/VERIFY/REJECT_DOC/RE_UPLOAD · START_PAYMENT/PAYMENT_OK/PAYMENT_FAILED/RETRY · START_CHECK/
+CLEARED/FLAGGED), unioned into `ClaimMachineEvent`.
+
+Review caught a real bug in the user's regions: the "good" terminal nodes `verified` (documents) and
+`paid` (payment) were targeted but **not defined**. `tsc` does NOT catch a dangling target, but XState
+validates targets at machine-creation and **throws** (`Child state 'verified' does not exist on
+'claim.documents'`) — which takes down the whole machine, hence every test in the file. Fixed by adding
+`verified: {}` / `paid: {}` (same as fraud's `cleared`/`flagged`). Banked: in XState v5 a dangling
+target is a creation-time runtime error, not a type error — region tests that actually reach each
+terminal are what catch it.
+
+Tests: faithful-port (legality + guards) updated to read `.value.backbone` and restore via
+`resolveState({ value: { backbone: status } })` (omitted regions default to their initials). Added a
+parallel-regions describe: each axis walks its full cycle independently, plus an orthogonality test —
+`['SUBMIT','UPLOAD','START_CHECK']` lands `{ backbone:'submitted', documents:'uploaded',
+fraudCheck:'running', payment:'not_started' }`, the "three clocks" running at once that the hand table
+could not express. **57 unit green** (53 → +4); `tsc` clean.
+
+Note still open (E3b): the axes now exist BOTH as regions AND as `context.claim` fields; guards still
+read context. E3b makes the region authoritative via a cross-region guard.
+
+Commit E3a = `8339f2a`.
+
 ## Next
 
-E3 — parallel sub-states (§3: documents / payment / fraud_check as parallel regions). This is where
-the hand-rolled table can't compete: it would need a separate table per axis + manual coordination of
-the "three clocks". Then E4 history/temporal/actors, E5 visualize/simulate, E6 (optional) UI wiring.
+E3b — cross-region guard: rewire `APPROVE` to read the `fraudCheck` REGION via `stateIn({ fraudCheck:
+'cleared' })` instead of `context.claim.fraudCheck`, demonstrating cross-region coordination (the real
+reason to put the axes in one machine). Then E4 history/temporal/actors, E5 visualize/simulate, E6
+(optional) UI wiring.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).

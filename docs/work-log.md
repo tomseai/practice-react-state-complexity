@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-13):** **Phase E in progress — E1 (backbone machine, machine ≡ §2 table) + E2 (guards, full canPerform fidelity in the machine) done; parallel sub-states (E3) next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3a (parallel sub-states: backbone + documents/payment/fraud_check regions) done; cross-region guard (E3b) next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -96,7 +96,16 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   guard reading `event.type`; **`MARK_PAID` ungated** (system/webhook — actor authority lives at the
   ingestion boundary, not a permission). Faithful-port test now runs under an all-pass context (graph
   intact) + a guard-BLOCKING describe (out-of-region/over-limit/missing-permission no-op; MARK_PAID
-  fires with no permissions). 53 unit green, `tsc` clean. Commit E2 = `5675121`.
+  fires with no permissions). 53 unit green, `tsc` clean. Commit E2 = `5675121`. **E3a DONE — parallel
+  sub-states (§3).** `claim.machine.ts` → `type: 'parallel'` with 4 regions: `backbone` (E1/E2 moved in,
+  guards intact) + `fraudCheck` (worked) + `documents` + `payment` (**user modelled**). Value is now
+  `{ backbone, documents, payment, fraudCheck }`; events offered to all regions, handled where matched
+  (distinct names per axis). Review caught a real bug: user's `verified`/`paid` "good" terminals were
+  targeted but undefined — `tsc` misses a dangling target, but XState **throws at machine-creation**
+  (`Child state 'verified' does not exist`), killing the whole file; fixed with `verified: {}`/`paid: {}`.
+  Tests: faithful-port now reads `.value.backbone`; new region describe walks each axis + an orthogonality
+  test (`['SUBMIT','UPLOAD','START_CHECK']` → three clocks at once). 57 unit green, `tsc` clean. Commit
+  E3a = `8339f2a`. Next E3b: cross-region guard (APPROVE reads `fraudCheck` region via `stateIn`).
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -143,7 +152,10 @@ After each commit, update the **Current state** line above + the relevant index 
   test (`claim.machine.test.ts`, machine ≡ §2 table). 48 unit green. Takeaway: at pure legality XState ≈
   the hand table; value comes with guards (E2) + parallel sub-states (E3). Commit `11dfe2e`. E2 done:
   guards mirror `canPerform` in the machine (canApprove/canReject + shared `hasPermission`; MARK_PAID
-  ungated as a system event); 53 unit green, commit `5675121`. Next: E3 parallel sub-states.
+  ungated as a system event); 53 unit green, commit `5675121`. E3a done: machine → `type:'parallel'`,
+  backbone + documents/payment/fraud_check regions (user modelled 2; review fixed missing verified/paid
+  terminals — XState throws at creation); orthogonality "three clocks" test. 57 unit green, commit `8339f2a`.
+  Next: E3b cross-region guard.
 
 ## Reference artifact seeds (refined in Phase G)
 
