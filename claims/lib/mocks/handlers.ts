@@ -103,10 +103,21 @@ export const handlers = [
     const claim = findClaim(params.id);
     if (!claim) return new HttpResponse(null, { status: 404 });
     const body = (await request.json()) as { amount: number };
+    const current = versionOf(claim.id);
+
+    // Optimistic concurrency: the write must be based on the CURRENT version. A
+    // stale If-Match means the server moved on (another actor / another tab) →
+    // refuse with 409 + the current state + version. This doesn't forbid an
+    // overwrite — it forbids a BLIND one: the client reconciles to the fresh
+    // version and can re-save on it (a consented, version-safe overwrite).
+    const ifMatch = request.headers.get('If-Match');
+    if (ifMatch !== null && Number(ifMatch) !== current) {
+      return HttpResponse.json(claim, { status: 409, headers: { ETag: String(current) } });
+    }
 
     const updated = { ...claim, amount: body.amount } as Claim;
     store[store.indexOf(claim)] = updated;
-    const next = versionOf(claim.id) + 1;
+    const next = current + 1;
     versions.set(claim.id, next);
     return HttpResponse.json(updated, { headers: { ETag: String(next) } });
   }),

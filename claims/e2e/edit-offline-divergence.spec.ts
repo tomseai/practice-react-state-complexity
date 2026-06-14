@@ -60,3 +60,34 @@ test('a stale edit must reconcile to the newer server value, not clobber it', as
   // the newer server value must survive — the stale save is refused, not applied
   expect(await serverAmount(page, 'CLM-2200')).toBe(8888);
 });
+
+// The version check forbids a BLIND overwrite, not overwriting itself: after the
+// conflict is surfaced and reconciled (the client re-bases on the fresh version),
+// a second save is a CONSENTED, version-safe overwrite — it succeeds.
+test('after the conflict, a re-based save knowingly overwrites the server value', async ({
+  page,
+}) => {
+  await page.goto('/claims/CLM-2200');
+  await expect(page.locator('dd code').first()).toHaveText('under_review');
+  await page.getByLabel('amount').fill('7000');
+  expect(await concurrentEdit(page, 'CLM-2200', 8888)).toBe(200);
+
+  const save = page.getByRole('button', { name: 'Save' });
+  const patch = () =>
+    page.waitForResponse(
+      (r) => r.url().endsWith('/api/claims/CLM-2200') && r.request().method() === 'PATCH',
+    );
+
+  // first save → 409 → reconcile (server stays 8888, draft kept at 7000)
+  let done = patch();
+  await save.click();
+  await done;
+  expect(await serverAmount(page, 'CLM-2200')).toBe(8888);
+
+  // the reviewer sees the conflict and chooses to overwrite — save again, now on
+  // the fresh version → succeeds (a consented overwrite, not a lost update)
+  done = patch();
+  await save.click();
+  await done;
+  expect(await serverAmount(page, 'CLM-2200')).toBe(7000);
+});

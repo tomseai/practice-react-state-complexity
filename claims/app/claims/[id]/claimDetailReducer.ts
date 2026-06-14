@@ -93,9 +93,11 @@ export function claimDetailReducer(
     case 'SAVE_SUCCEEDED':    return { ...state, claim: event.claim, version: event.version, draftAmount: String(event.claim.amount), status: 'loaded', saveError: null };
     case 'SAVE_FAILED':       return { ...state, status: 'loaded', saveError: event.error };
     // RECONCILE: the server moved on (another actor / another tab). Adopt its
-    // current claim + version (re-base) and reset the draft to the server value,
-    // so the next save is no longer stale; surface why instead of clobbering.
-    case 'SAVE_CONFLICT':     return { ...state, claim: event.claim, version: event.version, draftAmount: String(event.claim.amount), status: 'loaded', saveError: 'This claim was changed elsewhere — reloaded the latest. Re-apply your edit if still needed.' };
+    // current claim + version (re-base) so the view shows the truth — but KEEP the
+    // user's pending draft, so they decide: Save again now overwrites on the fresh
+    // version (a CONSENTED, version-safe overwrite — no longer a blind lost
+    // update), or they adjust it. The conflict is surfaced, not silently applied.
+    case 'SAVE_CONFLICT':     return { ...state, claim: event.claim, version: event.version, status: 'loaded', saveError: `This claim was changed elsewhere (amount is now ${event.claim.amount}). Save again to overwrite with your value, or adjust it.` };
 
     default:
       return state;
