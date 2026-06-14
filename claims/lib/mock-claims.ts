@@ -116,6 +116,22 @@ export const seedClaims: Claim[] = [
     payment: 'not_started',
     lastActivityAt: '2026-05-28T11:15:00.000Z',
   },
+  // Async-chaos fixture (Phase F / F1): approvable locally, but its approve
+  // returns 409 — another reviewer changed the claim first (see APPROVE_CONFLICTS
+  // in lib/mocks/handlers.ts). Concurrent-edit / optimism-vs-authority scenario.
+  {
+    id: 'CLM-7700',
+    claimantId: 'user-iris',
+    claimantName: 'Iris Ksiba',
+    region: 'EU',
+    amount: 3300,
+    status: 'under_review',
+    reviewerId: 'reviewer-mara',
+    documents: 'verified',
+    fraudCheck: 'cleared',
+    payment: 'not_started',
+    lastActivityAt: '2026-05-29T12:00:00.000Z',
+  },
 ];
 
 /** A fresh deep copy of the seed — handlers mutate their own store, not this. */

@@ -19,6 +19,11 @@ const APPROVE_FAILS = new Set(['CLM-5500']);
 // selection can resolve first and an older one can clobber it afterwards.
 const SLOW_LOAD = new Set(['CLM-9001']);
 
+// Async-chaos fixture for F1: approving these claims conflicts — another reviewer
+// changed the claim first. The approve returns 409 with the claim's CURRENT server
+// state, and the store advances to it (so a refetch sees the new state too).
+const APPROVE_CONFLICTS = new Set(['CLM-7700']);
+
 export const handlers = [
   http.get('/api/claims', () => HttpResponse.json(store)),
 
@@ -41,6 +46,27 @@ export const handlers = [
     // Bug #2 fixture: a slow request that fails server-side.
     if (APPROVE_FAILS.has(claim.id)) {
       return new HttpResponse(null, { status: 500 });
+    }
+
+    // F1 fixture: another reviewer changed the claim first → 409 Conflict, with
+    // the claim's CURRENT server state in the body (here: bumped to needs_info, so
+    // it is no longer approvable). The client decided APPROVE on a now-stale view;
+    // the store advances so a refetch also sees the new truth.
+    if (APPROVE_CONFLICTS.has(claim.id)) {
+      const changed: Claim = {
+        id: claim.id,
+        claimantId: claim.claimantId,
+        claimantName: claim.claimantName,
+        region: claim.region,
+        amount: claim.amount,
+        documents: claim.documents,
+        fraudCheck: claim.fraudCheck,
+        payment: claim.payment,
+        lastActivityAt: '2026-06-04T12:00:00.000Z',
+        status: 'needs_info',
+      };
+      store[store.indexOf(claim)] = changed;
+      return HttpResponse.json(changed, { status: 409 });
     }
 
     // Phase D: the union forbids mutating fields onto the existing variant, so
