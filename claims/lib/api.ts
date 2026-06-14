@@ -44,9 +44,13 @@ export function getClaim(id: string, signal?: AbortSignal): Promise<Claim> {
 }
 
 /** One approve POST. A 401 → session expired; a 409 → concurrent edit (carries
- *  the server's current state). A network failure rejects with a TypeError. */
-function postApprove(id: string): Promise<Claim> {
-  return fetch(`/api/claims/${id}/approve`, { method: 'POST' }).then(async (r) => {
+ *  the server's current state). A network failure rejects with a TypeError. The
+ *  idempotency key identifies the LOGICAL operation so a retry is deduped. */
+function postApprove(id: string, idempotencyKey: string): Promise<Claim> {
+  return fetch(`/api/claims/${id}/approve`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+  }).then(async (r) => {
     if (r.status === 401) {
       throw new SessionExpiredError();
     }
@@ -59,16 +63,19 @@ function postApprove(id: string): Promise<Claim> {
 
 /** Approve transition — resolves after the handler's 2s delay.
  *
- *  F4: a lost response / timeout is retried once. NAIVE: the retry is a fresh
- *  POST with NO idempotency key, so if the first attempt actually reached the
- *  server, the transition is applied a second time. Only a network failure
- *  (TypeError) is retried — a 401/409/500 is a real answer, not a lost one. */
+ *  F4: a lost response / timeout is retried once. The retry is SAFE because both
+ *  attempts carry the SAME idempotency key (generated ONCE here, outside the retry
+ *  — a per-attempt key would defeat the point): if the first attempt already
+ *  reached the server, the server returns the stored result instead of applying
+ *  the transition again. Only a network failure (TypeError) is retried — a
+ *  401/409/500 is a real answer, not a lost one. */
 export async function approveClaim(id: string): Promise<Claim> {
+  const idempotencyKey = crypto.randomUUID();
   try {
-    return await postApprove(id);
+    return await postApprove(id, idempotencyKey);
   } catch (e) {
     if (e instanceof TypeError) {
-      return await postApprove(id); // network error → retry once
+      return await postApprove(id, idempotencyKey); // network error → retry once
     }
     throw e;
   }

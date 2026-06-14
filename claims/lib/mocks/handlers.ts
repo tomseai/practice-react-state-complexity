@@ -44,6 +44,9 @@ const RETRY_LOST_RESPONSE = new Set(['CLM-3300']);
 const approveApplied = new Map<string, number>();
 // Network attempts seen per claim — lets the fixture lose only the FIRST response.
 const approveAttempts = new Map<string, number>();
+// F4 fix: results already produced for an Idempotency-Key. A retry carrying a key
+// we have seen returns the stored result WITHOUT re-applying the transition.
+const approveByKey = new Map<string, Claim>();
 
 // Build the `approved` variant from a claim. Phase D: we can't mutate fields onto
 // an existing variant, so approving always produces a NEW variant. Approving
@@ -87,10 +90,20 @@ export const handlers = [
   // what provokes the first felt-pain bugs (double-click double-fire, stuck
   // isLoading, stale closure). The handler is deliberately permissive — no
   // legality/authorization guard yet (that arrives in Phase C/D).
-  http.post('/api/claims/:id/approve', async ({ params }) => {
+  http.post('/api/claims/:id/approve', async ({ params, request }) => {
     await delay(2000);
     const claim = findClaim(params.id);
     if (!claim) return new HttpResponse(null, { status: 404 });
+
+    // F4 fix — idempotency: if this exact logical operation already produced a
+    // result (same Idempotency-Key), return it WITHOUT re-applying. This makes a
+    // retried request safe: the server recognises the retry as the SAME operation
+    // rather than treating it as a new approve (which would double-fire) or a
+    // conflict (which would falsely look like F1).
+    const idempotencyKey = request.headers.get('Idempotency-Key');
+    if (idempotencyKey && approveByKey.has(idempotencyKey)) {
+      return HttpResponse.json(approveByKey.get(idempotencyKey));
+    }
 
     // Bug #2 fixture: a slow request that fails server-side.
     if (APPROVE_FAILS.has(claim.id)) {
@@ -116,6 +129,9 @@ export const handlers = [
       const approved = buildApproved(claim);
       store[store.indexOf(claim)] = approved;
       approveApplied.set(claim.id, (approveApplied.get(claim.id) ?? 0) + 1);
+      // Record under the key BEFORE the response is lost, so the retry (same key)
+      // is deduped above instead of re-applying.
+      if (idempotencyKey) approveByKey.set(idempotencyKey, approved);
 
       if (attempt === 1) {
         return HttpResponse.error(); // server did the work; the response is lost
@@ -148,6 +164,7 @@ export const handlers = [
     // we build a NEW `approved` variant and swap it into the store.
     const approved = buildApproved(claim);
     store[store.indexOf(claim)] = approved;
+    if (idempotencyKey) approveByKey.set(idempotencyKey, approved);
     return HttpResponse.json(approved);
   }),
 
