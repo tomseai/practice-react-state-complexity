@@ -89,4 +89,31 @@ export const handlers = [
     store[store.indexOf(claim)] = approved;
     return HttpResponse.json(approved);
   }),
+
+  // F2 — the payment service fires MARK_PAID (a system webhook). The system clock
+  // runs independently of the human clock, so this can arrive OUT OF ORDER —
+  // before the claim is approved. NAIVE (red): it applies the payment regardless
+  // of the current status, so an early webhook jumps a non-approved claim straight
+  // to `paid` (skipping `approved`) — corruption. The fix must consult the §2
+  // legality at this ingestion boundary, not just in the UI.
+  http.post('/api/claims/:id/payment-webhook', async ({ params }) => {
+    const claim = findClaim(params.id);
+    if (!claim) return new HttpResponse(null, { status: 404 });
+
+    const paid: Claim = {
+      id: claim.id,
+      claimantId: claim.claimantId,
+      claimantName: claim.claimantName,
+      region: claim.region,
+      amount: claim.amount,
+      documents: claim.documents,
+      fraudCheck: claim.fraudCheck,
+      status: 'paid',
+      payment: 'paid',
+      paidAt: '2026-06-05T12:00:00.000Z',
+      lastActivityAt: '2026-06-05T12:00:00.000Z',
+    };
+    store[store.indexOf(claim)] = paid;
+    return HttpResponse.json(paid);
+  }),
 ];
