@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph) + E6 (UI wiring — machine as decision oracle). PHASE E COMPLETE. Phase E/F check-in passed → Phase F (async chaos) in progress: F1 (concurrent edit — 409 reconcile) + F2 (out-of-order webhook — guard the ingestion boundary with the §2 rules) done; F3–F6 next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph) + E6 (UI wiring — machine as decision oracle). PHASE E COMPLETE. Phase E/F check-in passed → Phase F (async chaos) in progress: F1 (concurrent edit — 409 reconcile) + F2 (out-of-order webhook — guard the ingestion boundary with the §2 rules) + F3 (session expiry mid-transition — 401 routed to an app-level session layer, NOT the claim reducer; re-auth reloads from the server) done; F4–F6 next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -228,7 +228,13 @@ After each commit, update the **Current state** line above + the relevant index 
   Red `4ce4fa8`, fix `c3673f0`. 70 unit + 5 e2e green. Catalog #5. F2 done: out-of-order webhook —
   `MARK_PAID` before approved; naive handler raw-wrote `paid`, fix guards the webhook with `canFire`
   (the §2 rules are shared client/server; the machine itself is client-only). Red `487f8cb`, fix `4413522`.
-  7 e2e green. Catalog #6. Next: F3–F6.
+  7 e2e green. Catalog #6. F3 done: session expiry mid-transition — fixture `CLM-4010` approve returns
+  401 after the 2s delay. Agent's first cut (a `sessionExpired` flag in the claim reducer) was rejected
+  by the user — auth is a **cross-cutting layer**, not domain state; recovery is to **reload from the
+  server**, not resume. Corrected: `SessionExpiredError` (api) → app-level `SessionProvider`
+  (`{expired, epoch}` + global re-auth prompt) → page routes 401 to `session.expire()` and reloads on
+  `session.epoch`; **claim reducer untouched**. Red `c3028a8`, fix `21afa7d`. 70 unit + 8 e2e green.
+  Catalog #7 (classify by what broke: 500→retry / 409→reconcile / 401→re-auth+reload). Next: F4–F6.
 
 ## Reference artifact seeds (refined in Phase G)
 
@@ -260,5 +266,7 @@ After each commit, update the **Current state** line above + the relevant index 
   active flag; incl. the Next-remount + React-19-silent stack note), **#4 derived drift** (compute,
   don't store), **#5 concurrent edit** (409 conflict → reconcile to server state; optimism vs
   authority; 500→retry, 409→reconcile), **#6 out-of-order system event** (webhook bypassing the rules;
-  guard every door — UI + webhooks/queues/cron — with the §2 transition rules). Preventions written by
-  the user. Real catalogue entries, not seeds.
+  guard every door — UI + webhooks/queues/cron — with the §2 transition rules), **#7 session expiry
+  mid-transition** (401 ≠ retry ≠ reconcile; auth is a cross-cutting layer, not domain state — route
+  it to a session boundary and reload from the server, don't put a flag in the reducer). Preventions
+  written by the user. Real catalogue entries, not seeds.

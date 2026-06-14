@@ -216,3 +216,56 @@
   only the UI, but webhooks, queues, cron jobs, and admin tools too. (The rules — `canFire` / the §2
   table — are pure and portable; share them across client and server, since the running machine and
   the server store are different layers.)
+
+---
+
+## #7 — Session expires mid-transition: auth belongs in its own layer, not the state machine
+
+- **Context:** an authenticated action is in flight (here: the 2s approve `POST`) when the actor's
+  session lapses. The server answers **401 Unauthorized**.
+- **Symptom (two of them):**
+  1. *The naive bug:* the 401 is folded into the generic error path and shown as a retryable failure
+     (`❌ Error: Request failed (401)`), Approve still offered. Retrying just 401s again — the
+     credential is gone, not the request — so the UI dead-ends on an action that can never succeed.
+  2. *The tempting-but-wrong fix:* add a `sessionExpired` flag **to the page's domain reducer** and
+     gate on it. It passes the test, but it has put a **cross-cutting auth concern inside the claim's
+     domain state** — the wrong layer. Auth is orthogonal to the claim status machine and to the
+     request lifecycle; smearing it into the reducer is the real defect this kata teaches.
+- **Repro:** `claims/e2e/approve-session-expiry.spec.ts` + fixture `CLM-4010` — its approve returns
+  401 after the 2s delay; assert a re-auth prompt appears, the claim stays `under_review` (nothing to
+  reconcile), and after "sign in again" the claim **reloads** and the view is actionable again.
+- **Root cause:** two response classes were collapsed into one, and the recovery layer was wrong.
+  A 401 is categorically different from the neighbours:
+  - **500 → retry** — the *request* may succeed next time.
+  - **409 → reconcile** — the *record* changed; adopt the server's current state (#5).
+  - **401 → re-authenticate** — the *actor's authority* lapsed; the record and the request are both
+    fine. A blind retry just 401s again, and there is nothing to reconcile.
+  And the lapse + recovery is **auth-layer state**, not domain state: while logged out, the in-memory
+  snapshot is stale and untrusted, so recovery is to **re-establish from the server (reload)**, not
+  to flip a flag and resume.
+- **Fix pattern:** give the 401 its own error type, route it to a **session layer** (not the domain
+  reducer), and **reload** on re-auth:
+  ```ts
+  // api boundary: a distinct error, like the 409's ClaimConflictError
+  if (res.status === 401) throw new SessionExpiredError();
+  // a cross-cutting SessionProvider owns { expired, epoch } + a global re-auth prompt
+  // the page only READS it: catch the 401 → session.expire() (NOT a domain dispatch)
+  catch (e) {
+    if (e instanceof SessionExpiredError) session.expire();
+    else if (e instanceof ClaimConflictError) dispatch({ type: 'APPROVE_CONFLICT', … }); // 409
+    else dispatch({ type: 'APPROVE_FAILED', … });                                        // 500
+  }
+  // re-auth bumps an epoch the load effect depends on → the view RELOADS from authority
+  useEffect(() => { load(id) }, [id, session.epoch]);
+  ```
+  The claim reducer is left **completely untouched** — the proof that auth never entered the domain.
+- **Transferable note:** any authenticated mutation can have its credential expire mid-flight — pay,
+  submit, save, transition. Two habits: (1) classify the failure by **what broke** — request (5xx →
+  retry), record (409 → reconcile), actor (401 → re-auth). (2) keep auth/session in its **own layer**
+  (an interceptor + an app-level auth boundary), orthogonal to both the domain status machine and the
+  request lifecycle; its recovery is a **refetch**, not a resume. (A 403 differs again — "this actor
+  never had the right", a permanent denial, not a recoverable lapse.)
+- **Prevention:** a cross-cutting concern like auth/session must usually be its own separate layer —
+  keep it out of a feature's domain state machine. A 401 is about the actor, not the claim or the
+  request, so it goes to a session boundary (re-auth + reload from the server), never into the claim
+  reducer.

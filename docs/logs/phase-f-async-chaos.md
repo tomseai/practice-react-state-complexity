@@ -1,6 +1,7 @@
 # Phase F - Async chaos
 
-Status: in progress (2026-06-14) — F1 (concurrent edit) + F2 (out-of-order webhook) done; F3–F6 next
+Status: in progress (2026-06-14) — F1 (concurrent edit) + F2 (out-of-order webhook) + F3 (session
+expiry) done; F4–F6 next
 Started: 2026-06-14
 
 ## Goal (from plan)
@@ -81,8 +82,44 @@ state — UI, webhooks, queues, cron, admin — must pass through the same trans
 as `async-bug-catalog.md` #6 (Prevention by the user). 70 unit + **7 e2e** green, `tsc` clean.
 Commit F2 fix = `4413522`.
 
+## F3 — session expiry mid-transition (401) (done, 2026-06-14)
+
+**Scenario.** Fixture `CLM-4010` is approvable locally, but the session lapses while the 2s approve
+`POST` is in flight → the server answers **401**. A 401 is neither retryable (500) nor a reconcile
+(409): the actor's credential expired, not the claim or the request.
+
+**Red baseline** (`c3028a8`): `lib/mock-claims.ts` fixture + a `SESSION_EXPIRED` 401 branch in the
+approve handler + `e2e/approve-session-expiry.spec.ts` asserting a re-auth prompt appears, the claim
+stays `under_review` (nothing to reconcile), and after "sign in again" the claim reloads. RED: the
+naive code folds the 401 into the generic retryable error path.
+
+**Diagnosis (user) — and a corrected first cut.** The agent's first fix put a `sessionExpired` flag
+**in the claim reducer** + a `SESSION_RESTORED` event. The user rejected it: "to by nemalo byť
+machine state — skôr by sa mal claim načítať odznova pri prihlásení." That is the real lesson: auth
+is a **cross-cutting layer**, orthogonal to the claim status machine and the request lifecycle, and
+recovery after a session gap is to **re-establish from the server (reload)**, not resume a stale
+snapshot. The first cut was reverted before the red baseline was committed (keeping the usual
+`red → green → docs` rhythm).
+
+**Fix (corrected model).**
+- `lib/api.ts` — `approveClaim` throws `SessionExpiredError` on 401 (distinct from the 409
+  `ClaimConflictError` and a retryable 500).
+- `lib/session.tsx` — an app-level `SessionProvider` owning `{ expired, epoch }` + a global re-auth
+  prompt; wrapped around the `/claims` subtree in `layout.tsx`. A 401 from any request trips it.
+- `app/claims/[id]/page.tsx` — the approve `.catch` routes 401 → `session.expire()` (NOT a domain
+  dispatch); the load effect keys off `session.epoch`, so re-auth **reloads** the claim from the
+  server. The **claim reducer is left completely untouched** — the proof that auth never entered the
+  domain.
+
+**Lesson banked.** Not every async failure belongs in the state machine. Classify by **what broke** —
+request (500 → retry), record (409 → reconcile), actor (401 → re-auth + reload). Keep auth/session in
+its own cross-cutting layer; its recovery is a refetch, not a resume. Catalogued as
+`async-bug-catalog.md` #7 (Prevention by the user: "a cross-cutting concern like auth/session must
+usually be its own separate layer"). Commits: red `c3028a8`, green `21afa7d`. 70 unit + **8 e2e**
+green, `tsc` clean.
+
 ## Next
 
-F3 session expiry · F4 retry/idempotency · F5 offline divergence · F6 two-tab writes.
+F4 retry/idempotency · F5 offline divergence · F6 two-tab writes.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).
