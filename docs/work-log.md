@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3a (parallel sub-states: backbone + documents/payment/fraud_check regions) done; cross-region guard (E3b) next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states E3a + cross-region guard E3b: APPROVE reads fraud from the fraudCheck region) done; E4/E5 next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -105,7 +105,14 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   (`Child state 'verified' does not exist`), killing the whole file; fixed with `verified: {}`/`paid: {}`.
   Tests: faithful-port now reads `.value.backbone`; new region describe walks each axis + an orthogonality
   test (`['SUBMIT','UPLOAD','START_CHECK']` → three clocks at once). 57 unit green, `tsc` clean. Commit
-  E3a = `8339f2a`. Next E3b: cross-region guard (APPROVE reads `fraudCheck` region via `stateIn`).
+  E3a = `8339f2a`. **E3b DONE — cross-region guard.** Split `canApprove` → `canApproveAuthority`
+  (permission/limit/region/non-self) + fraud; `canApprove` unchanged for the UI. Machine's
+  `under_review.APPROVE` guard = `and(['canApproveAuthority', stateIn({ fraudCheck: 'cleared' })])` —
+  authority from `context`, fraud from the **fraudCheck REGION** (region now authoritative). Tests:
+  `machineNext` restores `fraudCheck:'cleared'`; new E3b describe proves a `flagged` region blocks
+  APPROVE even when `context.claim` says cleared, and an end-to-end `idle→START_CHECK→CLEARED→APPROVE`
+  flow fires only after the region clears. 61 unit green, `tsc` clean. Commit E3b = `6a5562e`. Next: E4
+  (history/temporal/actors) / E5 (visualize) / E6 (UI wiring).
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -155,7 +162,9 @@ After each commit, update the **Current state** line above + the relevant index 
   ungated as a system event); 53 unit green, commit `5675121`. E3a done: machine → `type:'parallel'`,
   backbone + documents/payment/fraud_check regions (user modelled 2; review fixed missing verified/paid
   terminals — XState throws at creation); orthogonality "three clocks" test. 57 unit green, commit `8339f2a`.
-  Next: E3b cross-region guard.
+  E3b done: cross-region guard — APPROVE = `and(['canApproveAuthority', stateIn({fraudCheck:'cleared'})])`
+  (authority from context, fraud from the region; `canApprove` split, UI unchanged); 61 unit green,
+  commit `6a5562e`. Next: E4/E5/E6.
 
 ## Reference artifact seeds (refined in Phase G)
 

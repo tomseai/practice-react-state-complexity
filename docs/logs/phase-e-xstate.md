@@ -1,6 +1,6 @@
 # Phase E - XState v5
 
-Status: in progress (2026-06-14) — E1 + E2 + E3a (parallel sub-states) done; cross-region guard (E3b) next
+Status: in progress (2026-06-14) — E1 + E2 + E3 (parallel sub-states + cross-region guard) done; E4/E5 next
 Started: 2026-06-13
 
 ## Goal (from plan)
@@ -116,11 +116,34 @@ read context. E3b makes the region authoritative via a cross-region guard.
 
 Commit E3a = `8339f2a`.
 
+## Step E3b — Cross-region guard (done, 2026-06-14)
+
+The payoff of one parallel machine: a transition in one region depends on another region's state.
+`canApprove` (Phase C) bundled five checks; the fraud one (`fraudCheck === 'cleared'`) was a sub-state
+precondition, the rest are actor authority. Split in `claim.guards.ts`: `canApproveAuthority`
+(permission + limit + region + non-self) + the existing `canApprove = canApproveAuthority && fraud
+cleared`. **`canApprove` is unchanged for the UI** (`canPerform` still does the full check — the UI
+has no machine region to read fraud from).
+
+In the machine, the backbone `under_review.APPROVE` guard became
+`and(['canApproveAuthority', stateIn({ fraudCheck: 'cleared' })])` — authority from `context`, fraud
+from the **fraudCheck REGION**. The region is now authoritative for fraud; `context.claim.fraudCheck`
+is no longer consulted on that path. (`import { and, stateIn } from 'xstate'`.)
+
+Tests: the faithful-port `machineNext` now restores `fraudCheck: 'cleared'` so the legality graph still
+fires. New E3b describe proves the region is authoritative: a `flagged` region blocks APPROVE *even
+though* `context.claim` says cleared; `idle` blocks; `cleared` allows; and an end-to-end flow
+(`idle → START_CHECK → CLEARED → APPROVE`) fires only after the fraud region reaches cleared by events.
+**61 unit green** (57 → +4); `tsc` clean.
+
+Commit E3b = `6a5562e`.
+
 ## Next
 
-E3b — cross-region guard: rewire `APPROVE` to read the `fraudCheck` REGION via `stateIn({ fraudCheck:
-'cleared' })` instead of `context.claim.fraudCheck`, demonstrating cross-region coordination (the real
-reason to put the axes in one machine). Then E4 history/temporal/actors, E5 visualize/simulate, E6
-(optional) UI wiring.
+E4 — history / temporal / spawned actors (e.g. §5's 90-day auto-archive as a delayed transition;
+a fetch/approve as an invoked actor). E5 — visualize + simulate (Stately / inspector), optionally
+generate the matrix from `@xstate/graph`. E6 (optional) — wire the machine into the UI, compare to the
+manual `canPerform`. (documents/payment cross-region guards can follow the E3b `stateIn` pattern if a
+transition needs them.)
 
 - Commits omit the `Co-Authored-By` trailer (user preference).
