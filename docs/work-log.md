@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph — machine as test generator) done; E6 (UI wiring) next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph) + E6 (UI wiring — machine as decision oracle). PHASE E COMPLETE; Phase E/F check-in → Phase F (async chaos) next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -132,6 +132,14 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   all 10 backbone states reachable (coverage from the graph), and `{toState:…'paid'}` generates the event
   sequence to reach paid (`APPROVE`+`MARK_PAID`) — the machine writes the scenario. Fulfils the
   `state-modeling-patterns` "generate matrix from graph" TODO. 66 unit green, `tsc` clean. Commit E5 = `9d4218b`.
+  **E6 DONE — UI wiring (machine as decision oracle). PHASE E COMPLETE.** Modelling fork: **option B**
+  (user — don't mix UI/async with domain machine; A would put approve I/O inside the machine). No invoked
+  actor; `@xstate/react` installed then removed (unused). `claim.machine.decide.ts` `canFireOnMachine`
+  **rehydrates** a snapshot from the claim (backbone + ALL §3 axes — APPROVE reads fraud from the region)
+  and returns `.can({type})` — a pure decision function, claim/reducer stays the single source. `[id]/page.tsx`
+  Approve gate: `canPerform` → `canFireOnMachine`; load/fetch/ref-guard/abort unchanged (request layer kept
+  separate). 70 unit (+4 decide, incl. fraud-rehydration) + 4 e2e green, `tsc` clean, browser smoke (CLM-1001
+  true / CLM-1003 false, clean console). Commit E6 = `87fa378`. **Next: Phase E/F check-in → Phase F.**
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -173,7 +181,13 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Phase E - XState v5
 
-- [xstate](logs/phase-e-xstate.md) - **in progress** - 2026-06-13 - E1 done: backbone machine
+- [xstate](logs/phase-e-xstate.md) - **done** - 2026-06-14 - E1–E6 complete: backbone (machine ≡ §2)
+  · E2 ABAC guards · E3 parallel sub-states + cross-region guard · E4 §5 auto-archive as an EXPIRE
+  system event · E5 `@xstate/graph` (machine as test generator) · E6 UI wiring (machine as decision
+  oracle, option B). 70 unit + 4 e2e green. Honest `xstate-when-not-to` findings banked. Commits
+  `11dfe2e`→`87fa378`. Next: Phase E/F check-in → Phase F (async chaos).
+
+  Step detail — E1: backbone machine
   (`claim.machine.ts`, XState v5 `setup`/`createMachine`, user ported 7/10 states) + faithful-port
   test (`claim.machine.test.ts`, machine ≡ §2 table). 48 unit green. Takeaway: at pure legality XState ≈
   the hand table; value comes with guards (E2) + parallel sub-states (E3). Commit `11dfe2e`. E2 done:

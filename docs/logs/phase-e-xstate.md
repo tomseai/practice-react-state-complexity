@@ -1,6 +1,6 @@
 # Phase E - XState v5
 
-Status: in progress (2026-06-14) — E1 + E2 + E3 + E4 + E5 (@xstate/graph) done; E6 (UI wiring) next
+Status: DONE (2026-06-14) — E1–E6 complete (backbone, guards, parallel+cross-region, EXPIRE, graph, UI wiring). Phase E/F check-in next
 Started: 2026-06-13
 
 ## Goal (from plan)
@@ -207,11 +207,39 @@ possible Phase G refinement; coverage + scenario generation already demonstrate 
 
 Commit E5 = `9d4218b`.
 
-## Next
+## Step E6 — UI wiring (the machine as the decision oracle) (done, 2026-06-14)
 
-E6 (optional) — wire the machine into the UI via `@xstate/react`, compare to the manual `canPerform`;
-the async approve request becomes an invoked actor (overlaps Phase F). documents/payment cross-region
-guards can follow the E3b `stateIn` pattern if a transition needs them. The Phase E core (E1–E5) is
-done.
+Modelling fork (user): **option B** — the machine owns the DECISION; the async request lifecycle
+stays in the component. User's reasoning was the project's own rule: don't mix UI/async state with
+domain-machine state (option A would put the approve I/O *inside* the machine). So no invoked actor,
+no `@xstate/react` live actor — `@xstate/react` was installed then **removed** as unused.
+
+`domain/claim.machine.decide.ts` — `canFireOnMachine(claim, actor, event)`: **rehydrate** a machine
+snapshot from the persisted claim (backbone status AND all §3 axes — APPROVE reads fraud from the
+fraudCheck REGION (E3b), so restoring only the status would leave it at `idle` and wrongly block) and
+return `snapshot.can({ type: event })`. The machine is a **pure decision function** over the claim +
+actor — no live actor, so the claim/reducer stays the single source of truth and the two state kinds
+never mix. Banked: `.can()` works on a `resolveState(...)` snapshot (no started actor needed).
+
+`app/claims/[id]/page.tsx` — the Approve gate swapped from Phase C's `canPerform(CURRENT_ACTOR, claim,
+'APPROVE')` to `canFireOnMachine(claim, CURRENT_ACTOR, 'APPROVE')`. Everything else (load,
+approveClaim fetch, loading/error, the synchronous double-fire ref, the AbortController) is unchanged
+— that is the request layer, deliberately separate.
+
+Verified: `tsc` clean; `domain/claim.machine.decide.test.ts` (+4 → **70 unit green**) incl. the
+fraud-rehydration case (a `flagged` claim blocks APPROVE via the region); **4 e2e green** (approve
+flow identical — only the gating source changed); browser smoke — CLM-1001 (EU/cleared) → Can Approve
+`true`, CLM-1003 (APAC/running) → `false`, console clean.
+
+Commit E6 = `87fa378`.
+
+## Phase E — COMPLETE
+
+E1 legality (machine ≡ §2 table) · E2 ABAC guards (canPerform fidelity) · E3 parallel sub-states +
+cross-region guard · E4 §5 auto-archive as an EXPIRE system event · E5 `@xstate/graph` (machine as
+test generator) · E6 UI wiring (machine as decision oracle, option B). Plus the honest
+`xstate-when-not-to` findings (wash at pure legality; `after` limits). **Next: Phase E/F check-in →
+Phase F (async chaos).** Not yet done (candidates for F/later): the async approve as an invoked actor;
+documents/payment cross-region guards; DB layer.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).
