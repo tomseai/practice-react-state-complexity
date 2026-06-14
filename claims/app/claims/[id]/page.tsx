@@ -2,7 +2,7 @@
 
 import { useEffect, useReducer, useRef } from 'react';
 import { useParams } from 'next/navigation';
-import { getClaim, approveClaim } from '@/lib/api';
+import { getClaim, approveClaim, ClaimConflictError } from '@/lib/api';
 import { canFireOnMachine } from '@/domain/claim.machine.decide';
 import { CURRENT_ACTOR } from '@/lib/current-actor';
 import { ClaimDetailView } from '../_components/ClaimDetailView';
@@ -59,12 +59,19 @@ export default function ClaimDetailPage() {
 
     approveClaim(params.id)
       .then((updated) => dispatch({ type: 'APPROVE_SUCCEEDED', claim: updated }))
-      .catch((e: unknown) =>
-        dispatch({
-          type: 'APPROVE_FAILED',
-          error: e instanceof Error ? e.message : 'Failed to approve claim',
-        }),
-      )
+      .catch((e: unknown) => {
+        // Split by error type: a 409 conflict is NOT a retryable failure — it
+        // carries the server's current claim, so we RECONCILE to it (optimism
+        // vs authority). Everything else stays the retryable error path (#2).
+        if (e instanceof ClaimConflictError) {
+          dispatch({ type: 'APPROVE_CONFLICT', claim: e.current });
+        } else {
+          dispatch({
+            type: 'APPROVE_FAILED',
+            error: e instanceof Error ? e.message : 'Failed to approve claim',
+          });
+        }
+      })
       .finally(() => {
         approveInFlight.current = false;
       });

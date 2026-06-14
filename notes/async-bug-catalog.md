@@ -138,3 +138,44 @@
   compute them during render as a plain `const`. Stored derived state must be manually re-synced on
   every change of its source and will eventually drift; a computed value always has a single source
   of truth.
+
+---
+
+## #5 — Concurrent edit: an optimistic action the server rejects (409, optimism vs authority)
+
+- **Context:** a client acts on a **loaded snapshot** (here: approve), gated by a local guard. But
+  the server is the **authority** for the shared record and may have changed since the load (another
+  user/process edited it).
+- **Symptom:** another reviewer changes the claim after you loaded it; your approve `POST` returns
+  **409 Conflict**. The UI shows a generic error and **stays on the stale view** (still
+  `under_review`), with Approve still offered — so a re-approve just conflicts again. The screen
+  contradicts the server.
+- **Repro:** `claims/e2e/approve-concurrent-edit.spec.ts` + fixture `CLM-7700` — its approve returns
+  409 with the claim's **current** state (bumped to `needs_info`) in the body; assert the view
+  reconciles to `needs_info` and Approve is disabled.
+- **Root cause:** two things. (1) The local guard validates against a **stale snapshot**; it is
+  necessary but **not sufficient** — only the server can confirm against the current state
+  (*optimism vs authority*). (2) The 409 response **body** (the server's current state) was thrown
+  away by a generic `if (!res.ok) throw` — and 409 (conflict) was conflated with 500 (a retryable
+  error), so the client had nothing to reconcile with.
+- **Fix pattern:** distinguish the conflict from a plain failure and **reconcile**:
+  ```ts
+  // api boundary: carry the server's current state on a 409, don't discard it
+  if (res.status === 409) throw new ClaimConflictError(await res.json());
+  // handler: yield to authority — adopt the server's claim, surface why, re-gate
+  catch (e) {
+    if (e instanceof ClaimConflictError) dispatch({ type: 'APPROVE_CONFLICT', claim: e.current });
+    else dispatch({ type: 'APPROVE_FAILED', error: … });   // 500 etc. — still retryable
+  }
+  ```
+  Adopting the server state re-runs the (machine) gate, so the now-illegal action disables itself —
+  no conflict loop. Don't *retry* a 409; **reconcile** it.
+- **Transferable note:** any optimistic mutation over shared server state — edit, status change,
+  assignment, like/unlike. The durable defence is **optimistic concurrency at the server boundary**
+  (a version / ETag → `409` on mismatch); the client reconciles to the returned current state. Rule:
+  **`500` → retry; `409` → reconcile.** Local guards are for UX (don't offer the obviously-illegal);
+  the server is the source of truth.
+- **Prevention:** handle a 409 conflict as its own case — don't fold it into the generic/retryable
+  error path; read the server's current (newer) state from the 409 response and reconcile the view to
+  it. The server is the authority, so the client takes the newer version; retrying the same action
+  against the stale local view would only conflict again.

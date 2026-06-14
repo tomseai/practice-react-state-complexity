@@ -35,7 +35,10 @@ export type ClaimDetailEvent =
   | { type: 'LOAD_FAILED'; error: string }
   | { type: 'APPROVE_REQUESTED' }
   | { type: 'APPROVE_SUCCEEDED'; claim: Claim }
-  | { type: 'APPROVE_FAILED'; error: string };
+  | { type: 'APPROVE_FAILED'; error: string }
+  // F1: a concurrent edit (409). Carries the server's CURRENT claim so we can
+  // RECONCILE to it — distinct from APPROVE_FAILED (a retryable error).
+  | { type: 'APPROVE_CONFLICT'; claim: Claim };
 
 export const initialClaimDetailState: ClaimDetailState = {
   claim: null,
@@ -59,6 +62,10 @@ export function claimDetailReducer(
     // reserved for a failed LOAD only.
     case 'APPROVE_SUCCEEDED': return { ...state, claim: event.claim, status: 'loaded', approveError: null };
     case 'APPROVE_FAILED':    return { ...state, status: 'loaded', approveError: event.error };
+    // RECONCILE: yield to the server's authority — adopt its current claim so the
+    // view stops showing the stale state; surface why. Re-approve is now gated by
+    // the (reconciled) status, so it can't loop on the conflict.
+    case 'APPROVE_CONFLICT':  return { ...state, claim: event.claim, status: 'loaded', approveError: 'This claim was changed by another reviewer.' };
 
     default:
       return state;
