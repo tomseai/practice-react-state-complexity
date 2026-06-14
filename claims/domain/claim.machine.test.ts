@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createActor } from 'xstate';
-import { claimMachine, type ClaimContext } from './claim.machine';
+import { claimMachine, type ClaimContext, type ClaimMachineEvent } from './claim.machine';
 import { TRANSITIONS, type ClaimEventType } from './claim.transitions';
 import { type Actor, type Permission } from './claim.guards';
 import type { Claim } from './claim.types';
@@ -75,12 +75,14 @@ function machineNext(
   event: ClaimEventType,
   ctx: ClaimContext = PASS_CTX,
 ): ClaimStatus {
-  const snapshot = claimMachine.resolveState({ value: status, context: ctx });
+  // The machine is parallel now, so its value is an object keyed by region. We
+  // restore the backbone region to `status` and read it back after the event.
+  const snapshot = claimMachine.resolveState({ value: { backbone: status }, context: ctx });
   // `input` is required by the type whenever the machine declares one, even when
   // restoring from a snapshot (the snapshot's context wins at runtime).
   const actor = createActor(claimMachine, { snapshot, input: ctx }).start();
   actor.send({ type: event });
-  const value = actor.getSnapshot().value as ClaimStatus;
+  const value = (actor.getSnapshot().value as { backbone: ClaimStatus }).backbone;
   actor.stop();
   return value;
 }
@@ -105,9 +107,11 @@ describe('claimMachine ≡ the §2 transition table', () => {
     }
   });
 
-  it('starts in draft', () => {
+  it('starts with backbone in draft (and the sub-state regions at their initials)', () => {
     const actor = createActor(claimMachine, { input: PASS_CTX }).start();
-    expect(actor.getSnapshot().value).toBe('draft');
+    const value = actor.getSnapshot().value as { backbone: ClaimStatus; fraudCheck: string };
+    expect(value.backbone).toBe('draft');
+    expect(value.fraudCheck).toBe('idle');
     actor.stop();
   });
 });
@@ -145,5 +149,50 @@ describe('claimMachine guards block unauthorized transitions', () => {
   it('MARK_PAID needs no actor permission — it still fires (system/webhook event)', () => {
     // even an actor with NO permissions can't *stop* MARK_PAID: it isn't guarded.
     expect(machineNext('approved', 'MARK_PAID', withActor({ permissions: new Set() }))).toBe('paid');
+  });
+});
+
+describe('claimMachine parallel sub-state regions (§3)', () => {
+  // Drive a fresh actor through a sequence of events; return the whole parallel
+  // value object { backbone, fraudCheck, documents, payment }.
+  function runEvents(types: ClaimMachineEvent['type'][]): Record<string, string> {
+    const actor = createActor(claimMachine, { input: PASS_CTX }).start();
+    for (const type of types) actor.send({ type });
+    const value = actor.getSnapshot().value as Record<string, string>;
+    actor.stop();
+    return value;
+  }
+
+  it('documents axis: missing → uploaded → verified / rejected → uploaded', () => {
+    expect(runEvents(['UPLOAD']).documents).toBe('uploaded');
+    expect(runEvents(['UPLOAD', 'VERIFY']).documents).toBe('verified');
+    expect(runEvents(['UPLOAD', 'REJECT_DOC']).documents).toBe('rejected');
+    expect(runEvents(['UPLOAD', 'REJECT_DOC', 'RE_UPLOAD']).documents).toBe('uploaded');
+  });
+
+  it('payment axis: not_started → pending → paid / failed → pending', () => {
+    expect(runEvents(['START_PAYMENT']).payment).toBe('pending');
+    expect(runEvents(['START_PAYMENT', 'PAYMENT_OK']).payment).toBe('paid');
+    expect(runEvents(['START_PAYMENT', 'PAYMENT_FAILED']).payment).toBe('failed');
+    expect(runEvents(['START_PAYMENT', 'PAYMENT_FAILED', 'RETRY']).payment).toBe('pending');
+  });
+
+  it('fraud_check axis: idle → running → cleared / flagged', () => {
+    expect(runEvents(['START_CHECK']).fraudCheck).toBe('running');
+    expect(runEvents(['START_CHECK', 'CLEARED']).fraudCheck).toBe('cleared');
+    expect(runEvents(['START_CHECK', 'FLAGGED']).fraudCheck).toBe('flagged');
+  });
+
+  it('the axes are orthogonal — each advances on its own clock, independent of the others', () => {
+    // a sub-state event leaves the backbone untouched, and vice versa
+    expect(runEvents(['UPLOAD']).backbone).toBe('draft');
+    expect(runEvents(['SUBMIT']).documents).toBe('missing');
+
+    // three clocks ticking at once in one machine
+    const v = runEvents(['SUBMIT', 'UPLOAD', 'START_CHECK']);
+    expect(v.backbone).toBe('submitted');
+    expect(v.documents).toBe('uploaded');
+    expect(v.fraudCheck).toBe('running');
+    expect(v.payment).toBe('not_started');
   });
 });
