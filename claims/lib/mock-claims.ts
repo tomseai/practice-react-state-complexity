@@ -132,6 +132,23 @@ export const seedClaims: Claim[] = [
     payment: 'not_started',
     lastActivityAt: '2026-05-29T12:00:00.000Z',
   },
+  // Async-chaos fixture (Phase F / F3): approvable locally, but the session
+  // expires mid-transition — its approve returns 401 (see SESSION_EXPIRED in
+  // lib/mocks/handlers.ts). Distinct from 409/500: not the claim, not the
+  // request — the credential. Re-auth, don't retry/reconcile.
+  {
+    id: 'CLM-4010',
+    claimantId: 'user-jana',
+    claimantName: 'Jana Polk',
+    region: 'EU',
+    amount: 2600,
+    status: 'under_review',
+    reviewerId: 'reviewer-mara',
+    documents: 'verified',
+    fraudCheck: 'cleared',
+    payment: 'not_started',
+    lastActivityAt: '2026-05-29T13:00:00.000Z',
+  },
 ];
 
 /** A fresh deep copy of the seed — handlers mutate their own store, not this. */

@@ -25,6 +25,13 @@ const SLOW_LOAD = new Set(['CLM-9001']);
 // state, and the store advances to it (so a refetch sees the new state too).
 const APPROVE_CONFLICTS = new Set(['CLM-7700']);
 
+// Async-chaos fixture for F3: the session expires mid-transition. Approving these
+// claims returns 401 AFTER the usual 2s delay (the credential lapses while the
+// request is in flight). Unlike 409 (the claim changed → reconcile) or 500 (a
+// retryable server error), a 401 is about the ACTOR's authority, not the claim or
+// the request — retrying as-is just 401s again, and there is nothing to reconcile.
+const SESSION_EXPIRED = new Set(['CLM-4010']);
+
 export const handlers = [
   http.get('/api/claims', () => HttpResponse.json(store)),
 
@@ -47,6 +54,14 @@ export const handlers = [
     // Bug #2 fixture: a slow request that fails server-side.
     if (APPROVE_FAILS.has(claim.id)) {
       return new HttpResponse(null, { status: 500 });
+    }
+
+    // F3 fixture: the session expired while the 2s approve was in flight → 401.
+    // The claim is untouched (no store write) — the credential lapsed, not the
+    // record. So there is nothing to reconcile (the view is still current) and a
+    // blind retry just 401s again until the actor re-authenticates.
+    if (SESSION_EXPIRED.has(claim.id)) {
+      return HttpResponse.json({ error: 'session_expired' }, { status: 401 });
     }
 
     // F1 fixture: another reviewer changed the claim first → 409 Conflict, with
