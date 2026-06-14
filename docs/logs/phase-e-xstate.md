@@ -1,6 +1,6 @@
 # Phase E - XState v5
 
-Status: in progress (2026-06-14) — E1 + E2 + E3 + E4 (temporal auto-archive) done; E5/E6 next
+Status: in progress (2026-06-14) — E1 + E2 + E3 + E4 + E5 (@xstate/graph) done; E6 (UI wiring) next
 Started: 2026-06-13
 
 ## Goal (from plan)
@@ -186,11 +186,32 @@ category as `MARK_PAID` (webhook). So:
 
 Commit E4 correction = `cf20cc3`.
 
+## Step E5 — `@xstate/graph` (the machine as a test generator) (done, 2026-06-14)
+
+`@xstate/graph@3.0.4` (v5-compatible, devDep). Stately Studio / the inspector are browser/web tools;
+the headless-testable, transferable capability is **path generation from the machine's own
+definition** — fulfilling the `state-modeling-patterns.md` TODO "generate the matrix from the graph".
+
+`domain/claim.machine.paths.test.ts` (run under an all-guards-pass `input` so the full graph is
+reachable):
+- **Coverage from the graph:** `getShortestPaths(machine, { input })` → assert all 10 backbone
+  statuses appear among the reachable states. No hand-driving; the graph proves reachability.
+- **Scenario generation:** `getShortestPaths(machine, { input, toState: s => backbone === 'paid' })`
+  → the returned path's `steps[].event.type` IS a ready-made event sequence to reach `paid` (contains
+  `APPROVE` + `MARK_PAID`). The machine writes the test scenario.
+
+API banked (v5 / graph v3): `getShortestPaths(logic, { input, toState? })`; each path has
+`.state.value` (here the parallel `{ backbone, … }` object) and `.steps[]` with `.event`. **66 unit
+green** (64 → +2); `tsc` clean. (Full edge-by-edge §2-matrix regeneration from the parallel graph is a
+possible Phase G refinement; coverage + scenario generation already demonstrate the principle.)
+
+Commit E5 = `9d4218b`.
+
 ## Next
 
-E5 — visualize + simulate (Stately / inspector), optionally generate the §2 matrix from
-`@xstate/graph`. E6 (optional) — wire the machine into the UI, compare to the manual `canPerform`
-(and the request-as-invoked-actor lands here). documents/payment cross-region guards can follow the
-E3b `stateIn` pattern if a transition needs them.
+E6 (optional) — wire the machine into the UI via `@xstate/react`, compare to the manual `canPerform`;
+the async approve request becomes an invoked actor (overlaps Phase F). documents/payment cross-region
+guards can follow the E3b `stateIn` pattern if a transition needs them. The Phase E core (E1–E5) is
+done.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).

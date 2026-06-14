@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (temporal auto-archive — §5 as an EXPIRE system event) done; E5/E6 next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph — machine as test generator) done; E6 (UI wiring) next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -127,7 +127,11 @@ claim?.status === 'under_review' && !isApproving`. **Bug #2 (stuck flag) DONE:**
   `after`/`delays`, added `SystemEventType='EXPIRE'`; every non-terminal state has `EXPIRE: 'closed'` (ungated);
   `INACTIVITY_MS` kept as DATA for an external checker (`expiresAt = lastActivityAt + INACTIVITY_MS` → fire
   EXPIRE). EXPIRE-event tests replace the SimulatedClock suite. 64 unit green, `tsc` clean, no more overflow
-  warning. Commit E4 correction = `cf20cc3`.
+  warning. Commit E4 correction = `cf20cc3`. **E5 DONE — `@xstate/graph` (machine as test generator).**
+  `@xstate/graph@3.0.4` devDep; `claim.machine.paths.test.ts`: `getShortestPaths(machine,{input})` proves
+  all 10 backbone states reachable (coverage from the graph), and `{toState:…'paid'}` generates the event
+  sequence to reach paid (`APPROVE`+`MARK_PAID`) — the machine writes the scenario. Fulfils the
+  `state-modeling-patterns` "generate matrix from graph" TODO. 66 unit green, `tsc` clean. Commit E5 = `9d4218b`.
 
 Each entry points to a detail file under `logs/`. Index stays lightweight.
 
@@ -183,7 +187,9 @@ After each commit, update the **Current state** line above + the relevant index 
   findings — `after` overflows >24.8d, and is state-scoped not whole-entity; tested via `SimulatedClock`.
   then corrected: §5 modeled as an `EXPIRE` system event (ungated, like MARK_PAID) on every non-terminal
   state — a machine shouldn't drive a 90-day timer; an external checker fires EXPIRE. 64 unit green, commits
-  `77723c2` (after-attempt) → `cf20cc3` (correction). Next: E5 (visualize) / E6 (UI wiring).
+  `77723c2` (after-attempt) → `cf20cc3` (correction). E5 done: `@xstate/graph` — `getShortestPaths` proves
+  backbone coverage + generates a path to `paid` (machine as test generator); 66 unit green, commit `9d4218b`.
+  Next: E6 (UI wiring, optional).
 
 ## Reference artifact seeds (refined in Phase G)
 
