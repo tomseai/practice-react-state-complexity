@@ -3,15 +3,17 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { getClaim, approveClaim } from '@/lib/api';
-import { canPerform } from '@/domain/claim.guards';
+import { canFireOnMachine } from '@/domain/claim.machine.decide';
 import { CURRENT_ACTOR } from '@/lib/current-actor';
 import { ClaimDetailView } from '../_components/ClaimDetailView';
 import { claimDetailReducer, initialClaimDetailState } from './claimDetailReducer';
 
 // Phase B: one state object + typed events via useReducer (claimDetailReducer.ts).
-// Phase C wiring: whether Approve is allowed is now a real DOMAIN decision —
-// legal transition (table) AND authorized actor (ABAC guard) — via canPerform,
-// not an ad-hoc status string in the component.
+// Phase E6 (option B): whether Approve is allowed is decided by the XSTATE MACHINE
+// (canFireOnMachine rehydrates a snapshot from the claim and asks `.can('APPROVE')`)
+// — replacing the Phase C canPerform. The machine owns the DECISION; the async
+// request lifecycle (load / approve / loading / error / double-fire) stays here in
+// the component — the two are kept separate, not merged into one machine.
 export default function ClaimDetailPage() {
   const params = useParams<{ id: string }>();
 
@@ -41,12 +43,13 @@ export default function ClaimDetailPage() {
     return () => controller.abort();
   }, [params?.id]);
 
-  // Derived, not stored: legality (transition table) AND authorization (ABAC
-  // guard), plus "not already in flight". The single source of truth is the
-  // loaded claim + the reducer status.
+  // Derived, not stored: the machine decides legality + authorization (it
+  // rehydrates from the claim and answers `.can('APPROVE')`), plus "not already in
+  // flight". The single source of truth is the loaded claim + the reducer status;
+  // the machine is a pure decision function over them.
   const isApproving = state.status === 'approving';
   const canApprove =
-    state.claim != null && !isApproving && canPerform(CURRENT_ACTOR, state.claim, 'APPROVE');
+    state.claim != null && !isApproving && canFireOnMachine(state.claim, CURRENT_ACTOR, 'APPROVE');
 
   const handleApprove = () => {
     if (!params?.id || !canApprove || approveInFlight.current) return;
