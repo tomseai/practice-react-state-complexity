@@ -1,6 +1,6 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph) + E6 (UI wiring — machine as decision oracle). PHASE E COMPLETE; Phase E/F check-in → Phase F (async chaos) next.** Next.js app scaffolded
+**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph) + E6 (UI wiring — machine as decision oracle). PHASE E COMPLETE. Phase E/F check-in passed → Phase F (async chaos) in progress: F1 (concurrent edit — optimism vs authority, 409 reconcile) done; F2–F6 next.** Next.js app scaffolded
 in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
@@ -185,7 +185,15 @@ After each commit, update the **Current state** line above + the relevant index 
   · E2 ABAC guards · E3 parallel sub-states + cross-region guard · E4 §5 auto-archive as an EXPIRE
   system event · E5 `@xstate/graph` (machine as test generator) · E6 UI wiring (machine as decision
   oracle, option B). 70 unit + 4 e2e green. Honest `xstate-when-not-to` findings banked. Commits
-  `11dfe2e`→`87fa378`. Next: Phase E/F check-in → Phase F (async chaos).
+  `11dfe2e`→`87fa378`. **Phase E/F check-in passed → Phase F (async chaos) started.** **F1 DONE —
+  concurrent edit (optimism vs authority).** Fixture `CLM-7700` approve → **409** with the server's
+  current state (`needs_info`: another reviewer changed it first); red baseline `4ce4fa8`. User
+  diagnosis: split `.catch` by type, reconcile to server state. Fix: `ClaimConflictError` carries the
+  409 body (`api.ts`), `APPROVE_CONFLICT` reducer event reconciles, `page.tsx` `.catch` splits
+  (conflict→reconcile, else retryable #2); after reconcile the machine gate disables Approve (no
+  loop). Lesson: local guard = stale snapshot (necessary, not sufficient); authority = server boundary;
+  **500 → retry, 409 → reconcile.** Catalog #5 (Prevention by user). 70 unit + 5 e2e green. Commit F1
+  fix = `c3673f0`.
 
   Step detail — E1: backbone machine
   (`claim.machine.ts`, XState v5 `setup`/`createMachine`, user ported 7/10 states) + faithful-port
@@ -204,6 +212,13 @@ After each commit, update the **Current state** line above + the relevant index 
   `77723c2` (after-attempt) → `cf20cc3` (correction). E5 done: `@xstate/graph` — `getShortestPaths` proves
   backbone coverage + generates a path to `paid` (machine as test generator); 66 unit green, commit `9d4218b`.
   Next: E6 (UI wiring, optional).
+
+## Phase F - Async chaos
+
+- [async-chaos](logs/phase-f-async-chaos.md) - **in progress** - 2026-06-14 - F1 done: concurrent
+  edit / optimism vs authority — fixture `CLM-7700` approve returns 409 with the server's current
+  state; client reconciles (ClaimConflictError + `APPROVE_CONFLICT` event) instead of staying stale.
+  Red `4ce4fa8`, fix `c3673f0`. 70 unit + 5 e2e green. Catalog #5. Next: F2–F6.
 
 ## Reference artifact seeds (refined in Phase G)
 
@@ -233,4 +248,5 @@ After each commit, update the **Current state** line above + the relevant index 
 - `notes/async-bug-catalog.md` - **started** - 2026-06-13 - entries **#1 double-fire** (`useRef`
   guard), **#2 stuck loading flag** (`finally`), **#3 stale async load race** (`AbortController` /
   active flag; incl. the Next-remount + React-19-silent stack note), **#4 derived drift** (compute,
-  don't store). Preventions written by the user. Real catalogue entries, not seeds.
+  don't store), **#5 concurrent edit** (409 conflict → reconcile to server state; optimism vs
+  authority; 500→retry, 409→reconcile). Preventions written by the user. Real catalogue entries, not seeds.
