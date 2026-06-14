@@ -1,9 +1,9 @@
-import { setup } from 'xstate';
+import { setup, and, stateIn } from 'xstate';
 import type { ClaimEventType } from './claim.transitions';
 import type { Claim } from './claim.types';
 import {
   type Actor,
-  canApprove,
+  canApproveAuthority,
   canReject,
   hasPermission,
 } from './claim.guards';
@@ -12,7 +12,7 @@ import {
 // ║  PHASE E — the claim state machine in XState v5.                            ║
 // ╠══════════════════════════════════════════════════════════════════════════╣
 // ║  E1: backbone legality (machine ≡ §2 table). E2: ABAC guards (canPerform    ║
-// ║  fidelity). E3 (here): PARALLEL SUB-STATES — the §3 axes.                    ║
+// ║  fidelity). E3a: PARALLEL SUB-STATES (§3 axes). E3b: a CROSS-REGION guard.   ║
 // ║                                                                            ║
 // ║  This is where XState earns its keep. §3 has independent axes that advance   ║
 // ║  on their own clocks (documents/payment/fraud_check — system; user_edit/     ║
@@ -22,13 +22,11 @@ import {
 // ║  fraudCheck }. An event is offered to every region; each region handles it    ║
 // ║  only if it has a matching transition (event names are distinct per axis).   ║
 // ║                                                                            ║
-// ║  NOTE (overlap, resolved in E3b): the axes now exist BOTH as regions AND as  ║
-// ║  fields on context.claim. The guards still read context (canApprove checks   ║
-// ║  context.claim.fraudCheck). E3b makes the REGION authoritative via a          ║
-// ║  cross-region guard (stateIn). For E3 the regions are pure legality.          ║
-// ║                                                                            ║
-// ║  YOUR MODELLING TASK (E3): fraud_check is the worked region. Add the          ║
-// ║  `documents` and `payment` regions from §3 (events + transitions below).      ║
+// ║  OVERLAP (resolved for fraud in E3b): the axes exist BOTH as regions AND as  ║
+// ║  fields on context.claim. APPROVE now reads fraud from the fraudCheck REGION ║
+// ║  (stateIn) — the region is authoritative — while the actor's authority still ║
+// ║  comes from context (canApproveAuthority). documents/payment remain in       ║
+// ║  context for now; same stateIn pattern applies if/when a guard needs them.   ║
 // ╚══════════════════════════════════════════════════════════════════════════╝
 
 // §3 sub-state axis events — separate vocabulary from the §2 backbone events.
@@ -62,7 +60,9 @@ export const claimMachine = setup({
     events: {} as ClaimMachineEvent,
   },
   guards: {
-    canApprove: ({ context }) => canApprove(context.actor, context.claim),
+    // E3b: the actor's authority comes from context; the fraud precondition is
+    // read from the fraud_check REGION (see the APPROVE transition's `and`).
+    canApproveAuthority: ({ context }) => canApproveAuthority(context.actor, context.claim),
     canReject: ({ context }) => canReject(context.actor, context.claim),
     // Wired only on backbone permission-only transitions, so event.type is a
     // backbone event there; cast narrows the wider machine-event union.
@@ -100,7 +100,15 @@ export const claimMachine = setup({
         under_review: {
           on: {
             REQUEST_INFO: { target: 'needs_info', guard: 'hasPermission' },
-            APPROVE: { target: 'approved', guard: 'canApprove' },
+            // CROSS-REGION GUARD (E3b): authority from context AND the fraud_check
+            // REGION being 'cleared'. The fraud requirement is no longer read from
+            // context.claim — the region is now authoritative. This is the payoff
+            // of co-locating the axes in one machine: one region's transition can
+            // depend on another region's current state.
+            APPROVE: {
+              target: 'approved',
+              guard: and(['canApproveAuthority', stateIn({ fraudCheck: 'cleared' })]),
+            },
             REJECT: { target: 'rejected', guard: 'canReject' },
           },
         },

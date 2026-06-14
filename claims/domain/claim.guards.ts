@@ -51,19 +51,27 @@ export function hasPermission(actor: Actor, event: ClaimEventType): boolean {
   return required !== undefined && actor.permissions.has(required);
 }
 
-// WORKED EXAMPLE (§4) — the full ABAC predicate for APPROVE. Permission PLUS:
-//  - amount within the actor's approval limit (seniority/delegation),
-//  - same region (scope),
-//  - fraud check cleared (cross-axis invariant — kills impossible-state #6),
-//  - actor ≠ claimant (no self-approval — impossible-state #7).
-export function canApprove(actor: Actor, claim: Claim): boolean {
+// The ACTOR's authority to approve, EXCLUDING the fraud sub-state precondition:
+//  - permission, amount within the approval limit (seniority/delegation),
+//  - same region (scope), actor ≠ claimant (no self-approval — impossible #7).
+// Split out from canApprove so the XState machine (Phase E3b) can source the
+// fraud requirement from the fraud_check REGION (a cross-region guard) rather
+// than the claim snapshot. Callers without a machine (e.g. the UI) use the full
+// canApprove below.
+export function canApproveAuthority(actor: Actor, claim: Claim): boolean {
   return (
     actor.permissions.has('claim:approve') &&
     claim.amount <= actor.approvalLimit &&
     claim.region === actor.region &&
-    claim.fraudCheck === 'cleared' &&
     actor.id !== claim.claimantId
   );
+}
+
+// WORKED EXAMPLE (§4) — the full ABAC predicate for APPROVE: the actor's
+// authority PLUS the fraud sub-state precondition (fraud check cleared — the
+// cross-axis invariant that kills impossible-state #6).
+export function canApprove(actor: Actor, claim: Claim): boolean {
+  return canApproveAuthority(actor, claim) && claim.fraudCheck === 'cleared';
 }
 
 // REJECT authorization. Note what it does NOT check vs canApprove: `approvalLimit`

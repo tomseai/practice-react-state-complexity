@@ -77,7 +77,12 @@ function machineNext(
 ): ClaimStatus {
   // The machine is parallel now, so its value is an object keyed by region. We
   // restore the backbone region to `status` and read it back after the event.
-  const snapshot = claimMachine.resolveState({ value: { backbone: status }, context: ctx });
+  // fraudCheck starts 'cleared' so the E3b cross-region APPROVE guard passes and
+  // the legality graph is fully exercised (guard blocking is tested separately).
+  const snapshot = claimMachine.resolveState({
+    value: { backbone: status, fraudCheck: 'cleared' },
+    context: ctx,
+  });
   // `input` is required by the type whenever the machine declares one, even when
   // restoring from a snapshot (the snapshot's context wins at runtime).
   const actor = createActor(claimMachine, { snapshot, input: ctx }).start();
@@ -194,5 +199,52 @@ describe('claimMachine parallel sub-state regions (§3)', () => {
     expect(v.documents).toBe('uploaded');
     expect(v.fraudCheck).toBe('running');
     expect(v.payment).toBe('not_started');
+  });
+});
+
+describe('claimMachine E3b — APPROVE reads fraud from the REGION (cross-region guard)', () => {
+  const backboneOf = (actor: { getSnapshot(): { value: unknown } }): string =>
+    (actor.getSnapshot().value as { backbone: string }).backbone;
+
+  // Start under_review with a given fraudCheck region state; PASS_CTX's claim
+  // says fraudCheck:'cleared', so any blocking here is the REGION, not context.
+  function actorAt(fraud: 'idle' | 'running' | 'cleared' | 'flagged') {
+    const snapshot = claimMachine.resolveState({
+      value: { backbone: 'under_review', fraudCheck: fraud },
+      context: PASS_CTX,
+    });
+    return createActor(claimMachine, { snapshot, input: PASS_CTX }).start();
+  }
+
+  it('blocks APPROVE when the fraud REGION is flagged — even though context.claim says cleared', () => {
+    const a = actorAt('flagged');
+    a.send({ type: 'APPROVE' });
+    expect(backboneOf(a)).toBe('under_review'); // region is authoritative now
+    a.stop();
+  });
+
+  it('blocks APPROVE while the fraud REGION has not reached cleared (idle)', () => {
+    const a = actorAt('idle');
+    a.send({ type: 'APPROVE' });
+    expect(backboneOf(a)).toBe('under_review');
+    a.stop();
+  });
+
+  it('allows APPROVE once the fraud REGION is cleared', () => {
+    const a = actorAt('cleared');
+    a.send({ type: 'APPROVE' });
+    expect(backboneOf(a)).toBe('approved');
+    a.stop();
+  });
+
+  it('cross-region flow: APPROVE fires only after the fraud region transitions to cleared by events', () => {
+    const a = actorAt('idle');
+    a.send({ type: 'APPROVE' });
+    expect(backboneOf(a)).toBe('under_review'); // blocked: fraud not cleared yet
+    a.send({ type: 'START_CHECK' });
+    a.send({ type: 'CLEARED' }); // fraud region → cleared
+    a.send({ type: 'APPROVE' });
+    expect(backboneOf(a)).toBe('approved'); // now the cross-region guard passes
+    a.stop();
   });
 });
