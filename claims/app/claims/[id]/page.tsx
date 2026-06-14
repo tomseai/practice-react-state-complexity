@@ -2,7 +2,13 @@
 
 import { useEffect, useReducer, useRef } from 'react';
 import { useParams } from 'next/navigation';
-import { getClaim, approveClaim, ClaimConflictError, SessionExpiredError } from '@/lib/api';
+import {
+  getClaim,
+  approveClaim,
+  updateClaimAmount,
+  ClaimConflictError,
+  SessionExpiredError,
+} from '@/lib/api';
 import { canFireOnMachine } from '@/domain/claim.machine.decide';
 import { CURRENT_ACTOR } from '@/lib/current-actor';
 import { useSession } from '@/lib/session';
@@ -38,7 +44,7 @@ export default function ClaimDetailPage() {
     dispatch({ type: 'LOAD_STARTED' });
 
     getClaim(params.id, controller.signal)
-      .then((data) => dispatch({ type: 'LOAD_SUCCEEDED', claim: data }))
+      .then(({ claim, version }) => dispatch({ type: 'LOAD_SUCCEEDED', claim, version }))
       .catch((e: unknown) => {
         if (controller.signal.aborted) return; // superseded — not a real error
         dispatch({
@@ -89,6 +95,40 @@ export default function ClaimDetailPage() {
       })
       .finally(() => {
         approveInFlight.current = false;
+      });
+  };
+
+  // F5: amount is editable while under_review. Save sends the loaded base version
+  // (If-Match) so a stale write is refused by the server, not silently applied.
+  const isSaving = state.status === 'saving' && !session.expired;
+  const canEdit = state.claim?.status === 'under_review' && !session.expired;
+
+  const handleSave = () => {
+    if (!params?.id || state.version == null || isSaving || session.expired) return;
+    const amount = Number(state.draftAmount);
+    if (Number.isNaN(amount)) return;
+
+    dispatch({ type: 'SAVE_REQUESTED' });
+
+    updateClaimAmount(params.id, amount, state.version)
+      .then(({ claim, version }) => dispatch({ type: 'SAVE_SUCCEEDED', claim, version }))
+      .catch((e: unknown) => {
+        // Same split as approve: 401 → session layer; 409 → reconcile (here a
+        // stale edit — adopt the server's current state + version); else retryable.
+        if (e instanceof SessionExpiredError) {
+          session.expire();
+        } else if (e instanceof ClaimConflictError) {
+          dispatch({
+            type: 'SAVE_CONFLICT',
+            claim: e.current,
+            version: e.version ?? state.version ?? 1,
+          });
+        } else {
+          dispatch({
+            type: 'SAVE_FAILED',
+            error: e instanceof Error ? e.message : 'Failed to save claim',
+          });
+        }
       });
   };
 
@@ -144,6 +184,37 @@ export default function ClaimDetailPage() {
                 <p style={{ margin: 0, color: 'red', fontWeight: 'bold' }}>
                   ❌ Error: {state.approveError}
                 </p>
+              ) : null}
+
+              {/* F5: edit the amount. Save carries the loaded base version
+                  (If-Match); a stale save is refused + reconciled, not clobbered. */}
+              {canEdit ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <label htmlFor="amount" style={{ color: '#666', fontSize: '0.9rem' }}>
+                    amount
+                  </label>
+                  <input
+                    id="amount"
+                    aria-label="amount"
+                    type="number"
+                    value={state.draftAmount}
+                    onChange={(e) => dispatch({ type: 'EDIT_AMOUNT', value: e.target.value })}
+                    disabled={isSaving}
+                    style={{ padding: '0.4rem', width: 120 }}
+                  />
+                  <button
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    style={{ padding: '0.5rem 1rem' }}
+                  >
+                    Save
+                  </button>
+                  {isSaving ? <span style={{ color: '#f39c12' }}>💾 Saving…</span> : null}
+                </div>
+              ) : null}
+
+              {state.saveError ? (
+                <p style={{ margin: 0, color: '#b8860b', fontWeight: 500 }}>⚠️ {state.saveError}</p>
               ) : null}
             </div>
           }

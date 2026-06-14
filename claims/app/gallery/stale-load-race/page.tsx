@@ -36,7 +36,7 @@ export default function StaleLoadRacePage() {
     // stale result can never call setLoaded.
     const controller = new AbortController();
     getClaim(selectedId, controller.signal)
-      .then((c) => setLoaded(c))
+      .then(({ claim }) => setLoaded(claim))
       .catch(() => {});
     return () => controller.abort();
   }, [selectedId]);

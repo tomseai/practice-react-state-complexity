@@ -132,6 +132,23 @@ export const seedClaims: Claim[] = [
     payment: 'not_started',
     lastActivityAt: '2026-05-29T12:00:00.000Z',
   },
+  // Async-chaos fixture (Phase F / F5): editable (under_review). Used to exercise
+  // optimistic concurrency — a stale amount edit (server advanced while offline,
+  // or another tab wrote first) must reconcile, not clobber. No special handler
+  // branch; it rides the generic PATCH + version check.
+  {
+    id: 'CLM-2200',
+    claimantId: 'user-lena',
+    claimantName: 'Lena Marsh',
+    region: 'EU',
+    amount: 5000,
+    status: 'under_review',
+    reviewerId: 'reviewer-mara',
+    documents: 'verified',
+    fraudCheck: 'cleared',
+    payment: 'not_started',
+    lastActivityAt: '2026-05-29T15:00:00.000Z',
+  },
   // Async-chaos fixture (Phase F / F4): approvable locally, but its approve loses
   // the FIRST response (a timeout). The client retries — and a keyless retry
   // re-applies the transition (see RETRY_LOST_RESPONSE in lib/mocks/handlers.ts).

@@ -12,6 +12,12 @@ function findClaim(rawId: string | readonly string[] | undefined): Claim | undef
   return store.find((c) => c.id === id);
 }
 
+// F5: optimistic-concurrency version per claim — a TRANSPORT concern (an ETag),
+// NOT domain state. GET returns it as `ETag`; a write echoes the base version it
+// saw in `If-Match`. Lazily 1 until the first write bumps it.
+const versions = new Map<string, number>();
+const versionOf = (id: string) => versions.get(id) ?? 1;
+
 // Async-chaos fixture for bug #2: approving these claims always fails (500),
 // after the usual 2s delay. Lets us exercise the error path deterministically.
 const APPROVE_FAILS = new Set(['CLM-5500']);
@@ -83,7 +89,26 @@ export const handlers = [
     const claim = findClaim(params.id);
     if (!claim) return new HttpResponse(null, { status: 404 });
     if (SLOW_LOAD.has(claim.id)) await delay(2000); // bug #3 fixture: slow load
-    return HttpResponse.json(claim);
+    return HttpResponse.json(claim, { headers: { ETag: String(versionOf(claim.id)) } });
+  }),
+
+  // F5 — edit a claim field (here: amount). NAIVE (red): last-write-wins. The
+  // client sends the base version it loaded (If-Match), but the handler IGNORES
+  // it and overwrites unconditionally — so a stale save silently clobbers a newer
+  // server value (a lost update). The fix must honour If-Match (optimistic
+  // concurrency): refuse a stale write with 409 + the current state, so the
+  // client reconciles instead of overwriting. The same check protects two-tab
+  // writes (F6): a second tab's write carries a stale version and is refused.
+  http.patch('/api/claims/:id', async ({ params, request }) => {
+    const claim = findClaim(params.id);
+    if (!claim) return new HttpResponse(null, { status: 404 });
+    const body = (await request.json()) as { amount: number };
+
+    const updated = { ...claim, amount: body.amount } as Claim;
+    store[store.indexOf(claim)] = updated;
+    const next = versionOf(claim.id) + 1;
+    versions.set(claim.id, next);
+    return HttpResponse.json(updated, { headers: { ETag: String(next) } });
   }),
 
   // Phase A async transition: approve takes 2 seconds. This slow boundary is
