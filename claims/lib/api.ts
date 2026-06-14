@@ -43,9 +43,9 @@ export function getClaim(id: string, signal?: AbortSignal): Promise<Claim> {
   );
 }
 
-/** Approve transition — resolves after the handler's 2s delay. A 409 means a
- *  concurrent edit: reject with ClaimConflictError carrying the current state. */
-export function approveClaim(id: string): Promise<Claim> {
+/** One approve POST. A 401 → session expired; a 409 → concurrent edit (carries
+ *  the server's current state). A network failure rejects with a TypeError. */
+function postApprove(id: string): Promise<Claim> {
   return fetch(`/api/claims/${id}/approve`, { method: 'POST' }).then(async (r) => {
     if (r.status === 401) {
       throw new SessionExpiredError();
@@ -55,4 +55,21 @@ export function approveClaim(id: string): Promise<Claim> {
     }
     return asJson<Claim>(r);
   });
+}
+
+/** Approve transition — resolves after the handler's 2s delay.
+ *
+ *  F4: a lost response / timeout is retried once. NAIVE: the retry is a fresh
+ *  POST with NO idempotency key, so if the first attempt actually reached the
+ *  server, the transition is applied a second time. Only a network failure
+ *  (TypeError) is retried — a 401/409/500 is a real answer, not a lost one. */
+export async function approveClaim(id: string): Promise<Claim> {
+  try {
+    return await postApprove(id);
+  } catch (e) {
+    if (e instanceof TypeError) {
+      return await postApprove(id); // network error → retry once
+    }
+    throw e;
+  }
 }

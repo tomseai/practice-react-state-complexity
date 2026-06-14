@@ -32,8 +32,49 @@ const APPROVE_CONFLICTS = new Set(['CLM-7700']);
 // the request — retrying as-is just 401s again, and there is nothing to reconcile.
 const SESSION_EXPIRED = new Set(['CLM-4010']);
 
+// Async-chaos fixture for F4: a lost response / timeout. The server APPLIES the
+// approve, but the FIRST response never reaches the client (it times out), so the
+// client retries. The naive approve has no idempotency key, so the retry is an
+// independent POST that applies the transition a SECOND time.
+const RETRY_LOST_RESPONSE = new Set(['CLM-3300']);
+
+// How many times the approve transition was actually APPLIED server-side, per
+// claim. Stands in for a real non-idempotent side effect (issue a payment, send
+// an email, write an audit row). The F4 bug: a retried approve applies it twice.
+const approveApplied = new Map<string, number>();
+// Network attempts seen per claim — lets the fixture lose only the FIRST response.
+const approveAttempts = new Map<string, number>();
+
+// Build the `approved` variant from a claim. Phase D: we can't mutate fields onto
+// an existing variant, so approving always produces a NEW variant. Approving
+// implies verified evidence (#5) → documents become 'verified'.
+function buildApproved(claim: Claim): Claim {
+  return {
+    id: claim.id,
+    claimantId: claim.claimantId,
+    claimantName: claim.claimantName,
+    region: claim.region,
+    amount: claim.amount,
+    fraudCheck: claim.fraudCheck,
+    payment: claim.payment,
+    documents: 'verified',
+    status: 'approved',
+    approvedAt: '2026-06-04T12:00:00.000Z',
+    approvedBy: 'reviewer-you',
+    lastActivityAt: '2026-06-04T12:00:00.000Z',
+  };
+}
+
 export const handlers = [
   http.get('/api/claims', () => HttpResponse.json(store)),
+
+  // F4 test-only probe: how many times the approve transition was actually applied
+  // server-side for this claim (the side-effect count). The e2e reads it to prove
+  // a retried approve fires exactly once. (Specific path → matched before :id.)
+  http.get('/api/claims/:id/_debug/approve-applied', ({ params }) => {
+    const id = Array.isArray(params.id) ? params.id[0] : params.id;
+    return HttpResponse.json({ applied: approveApplied.get(id as string) ?? 0 });
+  }),
 
   http.get('/api/claims/:id', async ({ params }) => {
     const claim = findClaim(params.id);
@@ -64,6 +105,24 @@ export const handlers = [
       return HttpResponse.json({ error: 'session_expired' }, { status: 401 });
     }
 
+    // F4 fixture: the server applies the transition, but the FIRST response is
+    // lost on the wire (a timeout). The client retries. NAIVE: each attempt is a
+    // fresh POST with no idempotency key, so it re-applies the transition — the
+    // retry double-fires it (approveApplied reaches 2 for a single user intent).
+    if (RETRY_LOST_RESPONSE.has(claim.id)) {
+      const attempt = (approveAttempts.get(claim.id) ?? 0) + 1;
+      approveAttempts.set(claim.id, attempt);
+
+      const approved = buildApproved(claim);
+      store[store.indexOf(claim)] = approved;
+      approveApplied.set(claim.id, (approveApplied.get(claim.id) ?? 0) + 1);
+
+      if (attempt === 1) {
+        return HttpResponse.error(); // server did the work; the response is lost
+      }
+      return HttpResponse.json(approved);
+    }
+
     // F1 fixture: another reviewer changed the claim first → 409 Conflict, with
     // the claim's CURRENT server state in the body (here: bumped to needs_info, so
     // it is no longer approvable). The client decided APPROVE on a now-stale view;
@@ -86,22 +145,8 @@ export const handlers = [
     }
 
     // Phase D: the union forbids mutating fields onto the existing variant, so
-    // we build a NEW `approved` variant and swap it into the store. Approving
-    // implies verified evidence (#5) → documents become 'verified'.
-    const approved: Claim = {
-      id: claim.id,
-      claimantId: claim.claimantId,
-      claimantName: claim.claimantName,
-      region: claim.region,
-      amount: claim.amount,
-      fraudCheck: claim.fraudCheck,
-      payment: claim.payment,
-      documents: 'verified',
-      status: 'approved',
-      approvedAt: '2026-06-04T12:00:00.000Z',
-      approvedBy: 'reviewer-you',
-      lastActivityAt: '2026-06-04T12:00:00.000Z',
-    };
+    // we build a NEW `approved` variant and swap it into the store.
+    const approved = buildApproved(claim);
     store[store.indexOf(claim)] = approved;
     return HttpResponse.json(approved);
   }),

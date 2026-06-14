@@ -132,6 +132,23 @@ export const seedClaims: Claim[] = [
     payment: 'not_started',
     lastActivityAt: '2026-05-29T12:00:00.000Z',
   },
+  // Async-chaos fixture (Phase F / F4): approvable locally, but its approve loses
+  // the FIRST response (a timeout). The client retries — and a keyless retry
+  // re-applies the transition (see RETRY_LOST_RESPONSE in lib/mocks/handlers.ts).
+  // Retry / idempotency scenario.
+  {
+    id: 'CLM-3300',
+    claimantId: 'user-kael',
+    claimantName: 'Kael Roth',
+    region: 'EU',
+    amount: 1990,
+    status: 'under_review',
+    reviewerId: 'reviewer-mara',
+    documents: 'verified',
+    fraudCheck: 'cleared',
+    payment: 'not_started',
+    lastActivityAt: '2026-05-29T14:00:00.000Z',
+  },
   // Async-chaos fixture (Phase F / F3): approvable locally, but the session
   // expires mid-transition — its approve returns 401 (see SESSION_EXPIRED in
   // lib/mocks/handlers.ts). Distinct from 409/500: not the claim, not the
