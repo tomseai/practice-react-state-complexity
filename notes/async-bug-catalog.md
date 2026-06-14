@@ -269,3 +269,48 @@
   keep it out of a feature's domain state machine. A 401 is about the actor, not the claim or the
   request, so it goes to a session boundary (re-auth + reload from the server), never into the claim
   reducer.
+
+---
+
+## #8 — Retried transition without an idempotency key fires twice (lost response, not lost request)
+
+- **Context:** a mutating request (here: the 2s approve `POST`) is retried after a network failure.
+  The retry is correct in principle — a lost connection might mean the request never arrived. But a
+  lost *response* is indistinguishable from a lost *request*: the server may have already done the
+  work and only the reply went missing. Network delivery is **at-least-once**, not exactly-once.
+- **Symptom:** the retry succeeds and the UI shows `approved` — it looks perfectly fine to the user.
+  But the transition was **applied twice** server-side (the lost first attempt + the retry). With a
+  real non-idempotent side effect (issue a payment, send an email, write an audit row) that is a
+  silent duplicate. The bug is invisible from the happy-path UI.
+- **Repro:** `claims/e2e/approve-retry-idempotency.spec.ts` + fixture `CLM-3300` — its approve applies
+  the transition but loses the FIRST response (`HttpResponse.error()`); `api.ts` retries once on a
+  network `TypeError`. A `_debug/approve-applied` probe counts real applications; assert it is exactly
+  **1** after the retry. RED before the fix: `applied === 2`.
+- **Root cause:** the retry carried **no identity** — each attempt was an independent POST, so the
+  server could not tell "this is the same logical operation, already done" from "a brand-new approve".
+  Note a `canFire`/legality guard alone does **not** fix this: the second attempt from `approved`
+  would be illegal → **409**, which the client misreads as an F1 **concurrent-edit conflict** (#5) —
+  "another reviewer changed it" — even though it was the actor's *own* approval that landed.
+- **Fix pattern:** an **idempotency key** — a token identifying the logical operation, sent on BOTH
+  the original and the retry, deduped at the server:
+  ```ts
+  // client: generate ONCE per logical op, OUTSIDE the retry loop (a per-attempt key defeats it)
+  const idempotencyKey = crypto.randomUUID();
+  try { return await postApprove(id, idempotencyKey); }
+  catch (e) { if (e instanceof TypeError) return await postApprove(id, idempotencyKey); throw e; }
+  // server: if we already produced a result for this key, return it WITHOUT re-applying
+  if (key && seen.has(key)) return json(seen.get(key));
+  // …apply once, then: seen.set(key, result)
+  ```
+  The key must be **stable across the retry** (same logical intent) yet **unique per intent** — so it
+  is generated once, above the retry, and reused. It belongs to the **request lifecycle layer**, not
+  the domain machine (the machine decides *whether* APPROVE is legal; the key makes *delivering* it
+  safe).
+- **Transferable note:** any retried mutation needs this — pay, submit, transition, send. Retrying is
+  right; making the retry **safe** is the missing half. Two server postures combine: legality (the
+  rules — #6) guards *illegal* transitions, idempotency guards *duplicate* ones. Pair every retry with
+  a key the server dedupes on; without it "retry on timeout" silently double-applies whenever the
+  response (not the request) was the thing that got lost.
+- **Prevention:** an idempotency key is sent (the same one on the original and the retry), and the
+  server returns the already-produced `approved` result instead of applying the transition a second
+  time — so a retried request fires the transition exactly once.

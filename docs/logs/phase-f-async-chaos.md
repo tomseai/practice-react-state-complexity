@@ -1,7 +1,7 @@
 # Phase F - Async chaos
 
 Status: in progress (2026-06-14) — F1 (concurrent edit) + F2 (out-of-order webhook) + F3 (session
-expiry) done; F4–F6 next
+expiry) + F4 (retry/idempotency) done; F5–F6 next
 Started: 2026-06-14
 
 ## Goal (from plan)
@@ -118,8 +118,44 @@ its own cross-cutting layer; its recovery is a refetch, not a resume. Catalogued
 usually be its own separate layer"). Commits: red `c3028a8`, green `21afa7d`. 70 unit + **8 e2e**
 green, `tsc` clean.
 
+## F4 — retry/idempotency (lost response, not lost request) (done, 2026-06-14)
+
+**Scenario.** Fixture `CLM-3300` is approvable, but its approve **applies** server-side and then
+**loses the FIRST response** (`HttpResponse.error()` = a timeout). `lib/api.ts` retries once on a
+network `TypeError` — the realistic "retry on timeout" half. The retry is correct (a lost connection
+might mean the request never arrived); network delivery is **at-least-once**, not exactly-once.
+
+**Red baseline** (`eb6b000`): fixture `CLM-3300` + a `RETRY_LOST_RESPONSE` branch that applies on
+every attempt and errors on the first + an `approveApplied` counter exposed via a test-only
+`GET /api/claims/:id/_debug/approve-applied` probe + naive retry-without-key in `approveClaim` +
+`e2e/approve-retry-idempotency.spec.ts`. The test clicks Approve once, sees the UI reach `approved`
+(looks fine), then asserts the transition was applied **exactly once**. RED: `applied === 2` — the
+keyless retry double-fired; with a real side effect (payment / email / audit row) that is a silent
+duplicate, invisible from the happy-path UI.
+
+**Diagnosis (user).** The retry itself is right; it must be made **distinguishable**. Send an
+**idempotency key** — generated once per logical operation, sent on both the original and the retry —
+so the server recognises the retry as the SAME operation and returns the stored result. (User's
+direction: "pošle sa idempotency key a potom zo servera approved.")
+
+**Fix.**
+- `lib/api.ts` — `approveClaim` generates ONE `crypto.randomUUID()` key **outside** the retry loop and
+  passes it (via an `Idempotency-Key` header) to both `postApprove` attempts. A per-attempt key would
+  defeat the purpose.
+- `lib/mocks/handlers.ts` — the approve handler dedupes on the header: a key it has already produced a
+  result for returns that stored result **without re-applying** (`approveByKey` map). So `applied`
+  stays 1 and the retry gets back the original `approved`.
+
+**Lesson banked.** Retrying is right; making the retry **safe** is the missing half. A `canFire`
+legality guard alone does NOT fix it — the second attempt from `approved` would be illegal → 409,
+which the client misreads as an F1 conflict (#5) on the actor's *own* approval. Legality guards
+*illegal* transitions; idempotency guards *duplicate* ones — both are server postures, and the key
+lives in the **request lifecycle layer**, not the domain machine. Catalogued as
+`async-bug-catalog.md` #8 (Prevention by the user). Commits: red `eb6b000`, green `87208c7`.
+70 unit + **9 e2e** green, `tsc` clean.
+
 ## Next
 
-F4 retry/idempotency · F5 offline divergence · F6 two-tab writes.
+F5 offline divergence · F6 two-tab writes.
 
 - Commits omit the `Co-Authored-By` trailer (user preference).
