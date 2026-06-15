@@ -11,6 +11,34 @@
 
 ---
 
+## The whole project in one principle
+
+> **It's not four techniques — it's one principle:** make implicit state **explicit**, **shrink the
+> state space**, and **enforce the invariant at the boundary every writer must pass through.**
+
+The "techniques" below are just that principle applied on different axes:
+
+| Application | Axis | What it does |
+|---|---|---|
+| **Discriminated union** | a phase within one workflow | makes the phase explicit; protects the *shape* invariant (state ⟹ its data) |
+| **Parse boundary** | the wire edge | turns a loose DTO into a typed domain/read model **once** — downstream stops guessing the phase |
+| **Separate the layers** | across concerns | each kind of state (transitions / authorization / derived / request / session) gets its own owner |
+| **CHECK constraint / encapsulated transition** | every write | every writer (UI, webhook, migration, test seed) passes one invariant gate |
+| **Strategy / table-by-type** | across workflow variants | each type/workflow gets its own finite transition matrix *(a broader transfer — extrapolated from the build, not a repo kata)* |
+
+Two honest scopings, so the principle doesn't over-promise:
+
+- **The owner of the invariant varies — it is not always "the compiler".** Depending on the invariant
+  it's a *type*, a *DB constraint*, a *transition method*, a *guard*, a *version check*, or a *server
+  boundary* (see §5's table). Each kind of invariant has its own guardian.
+- **Negative tests shrink; they don't vanish.** A discriminated union removes the *shape* negatives
+  (`approved` with no `approvedAt`) — those become unconstructable. The *behavioural* negatives stay and
+  must still be tested (`APPROVE` from `triage`, an actor without permission, a stale `If-Match`, a
+  keyless retry, an out-of-order webhook) — but they are now **finite and well-placed**, not infinite and
+  scattered.
+
+---
+
 ## 1. The kinds of state (taxonomy)
 
 A "claim's state" is really several different kinds living at once. Name them — most confusion is
