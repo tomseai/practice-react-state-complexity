@@ -253,10 +253,13 @@ After each commit, update the **Current state** line above + the relevant index 
 
 ## Reference artifact seeds (refined in Phase G)
 
-- `notes/state-kinds-synthesis.md` - **seed** - 2026-06-13 - user-requested CAPSTONE for Phase G:
-  one "conclusion" doc — kinds of state · how they evolve (A→E) · when each pays off · which states
-  to keep separate / never mix. Outlined as 4 sections + cross-links to the four artifacts; filled in
-  Phase G once E3–F give the parallel/async evidence. Recorded as the Phase G centerpiece in the plan.
+- `notes/state-kinds-synthesis.md` - **filled (Phase G)** - 2026-06-15 - CAPSTONE complete, sections
+  1–5: §1 kinds-of-state taxonomy table (incl. session as its own cross-cutting kind) · §2 A→E
+  evolution table with the felt pain per rung · §3 decision-tree flowchart + honest XState tipping
+  point · §4 what-not-to-mix + a smells→fix table · §5 protecting the invariant (types vs
+  encapsulation; which-invariant-which-mechanism). Linked to the runnable TS worked example
+  `claims/examples/review-workflow-phases.ts`. Commit `59edb5e` (+ `2bb9ebf` example). Born from a
+  real-world `getReviewCaseActionsState` discussion (commits `e30487b`/`a8dcc7a`/`04afa8b`/`d660f5a`).
 
 - `notes/xstate-when-not-to.md` - **seed** - 2026-06-01 - store-vs-machine distinction +
   themes captured from a discussion of recent @DavidKPiano tweets (.can / schemas / agents /
