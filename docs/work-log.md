@@ -261,12 +261,13 @@ After each commit, update the **Current state** line above + the relevant index 
   `claims/examples/review-workflow-phases.ts`. Commit `59edb5e` (+ `2bb9ebf` example). Born from a
   real-world `getReviewCaseActionsState` discussion (commits `e30487b`/`a8dcc7a`/`04afa8b`/`d660f5a`).
 
-- `notes/xstate-when-not-to.md` - **seed** - 2026-06-01 - store-vs-machine distinction +
-  themes captured from a discussion of recent @DavidKPiano tweets (.can / schemas / agents /
-  workflows-as-data / Gherkin=FSM). Now also notes event-level `.can()` vs field-level
-  derived rules. Plus (2026-06-14, Phase E4) a **"Feature limits found in practice"** section:
-  `after` can't hold long delays (setTimeout ~24.8d cap → overflow) and is state-scoped, not
-  whole-entity. Not the finished artifact.
+- `notes/xstate-when-not-to.md` - **finished (Phase G)** - 2026-06-15 - consolidated into the honest
+  "when XState is overkill" artifact: TL;DR + §1 store-vs-machine table (+ the one-line test) + §2 the
+  negative space (no ordering rule → store; single backbone at pure legality → table is a wash/lighter,
+  E1; the hard part is the layers AROUND the machine → F #6–#9; presentation → derived layer; long
+  delays/whole-entity inactivity → not `after`) + when it DOES pay off + §3 the author's themes
+  (.can/schemas/agents/workflows-as-data/Gherkin=FSM) + §4 feature limits (E4 `after` overflow +
+  state-scoped). TODO pruned, cross-links added. Empirical claims backed by the E/F build.
 - `notes/impossible-states-catalog.md` - **started** - 2026-06-13 - PRIMARY ARTIFACT created as a
   Phase D side-quest. 4 transferable type patterns — #1 variant-carries-required-data, #2
   narrow-an-axis-only-when-invariant, #3 exhaustive `never`, #4 over-constraining-is-a-bug-too — plus
