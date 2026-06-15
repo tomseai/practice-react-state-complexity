@@ -48,8 +48,15 @@ mixing them:
 - **Parallel sub-states** — independent axes alongside the backbone (documents / payment /
   fraud_check / user_edit / network) — the "three clocks" (human / system / client). *Parallel
   regions.*
+- **Form / draft state** — what the user is typing before it is accepted by the domain (`values`,
+  dirty/touched/errors, validation). *Form state*, not the domain machine; submit/save is the boundary
+  where it becomes a domain event or server write.
 - **Async / request lifecycle** — the UI's view of a fetch or mutation (loading / success / error).
   Transient, its own lifecycle. *Component/reducer state* (or an invoked actor), not a domain state.
+- **Server / canonical snapshot** — the authoritative saved record. The client holds a read model /
+  optimistic buffer; server rules are the final authority for domain truth.
+- **Transport / concurrency metadata** — version / ETag / `If-Match`, idempotency key, retry identity.
+  A protocol around writes; not a domain field and not machine state.
 - **Auth / session** — whether there's a valid actor at all (authenticated). A *cross-cutting layer*,
   orthogonal to the domain machine and the request lifecycle (Phase F3). Distinct from authorization:
   *authorization* asks "may THIS actor do X"; *session* asks "is anyone logged in".
@@ -62,10 +69,18 @@ mixing them:
 |---|---|---|---|
 | **Backbone status** | what can happen next? | a machine (table → XState) | `draft → … → closed`; `claim.transitions.ts` / `claim.machine.ts` |
 | **Parallel sub-states** | what's true on each independent axis? | parallel regions | documents · payment · fraud_check; machine `type: 'parallel'` |
+| **Form / draft state** | what is the user editing before it is accepted? | form model / local draft | amount draft + form validity; submit/save is the boundary |
 | **Request lifecycle** | what is this fetch/mutation doing? | component/reducer — **not** the domain machine | `loading/approving/error` in `claimDetailReducer.ts` (E6 option B) |
+| **Server / canonical snapshot** | what is the authoritative saved record? | server/DB-owned state; client read model | 409 reconcile adopts the server's current claim (#5) |
+| **Transport / concurrency metadata** | how do we deliver writes safely? | protocol metadata around requests | `ETag`/`If-Match` (#9), idempotency key (#8) |
 | **Auth / session** | is there a valid actor at all? | a cross-cutting layer | `SessionProvider`; 401 → re-auth, never the claim reducer (F3 / #7) |
 | **Authorization** | who/what may cause it? | guards / ABAC predicates (an *input*, not a state) | `canApprove` / `canReject` in `claim.guards.ts` |
 | **Derived / presentation** | given the snapshot, what's visible / required / readonly / enabled? | a pure function of the others — **never stored** | `canApprove`, `requiredToAdvance`; compute, don't store (#4) |
+
+**Global/shared is not a separate kind of state.** It is a scope and ownership decision: the same
+fact can be component-local, feature-local, or shared app-wide. Put it in a global store only when the
+fact is canonical/shared and the store is the right owner of its transitions; otherwise use the local
+owner (form, service, component, actor).
 
 ## 2. How they evolve
 

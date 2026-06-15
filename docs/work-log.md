@@ -1,7 +1,15 @@
 # Work log - index
 
-**Current state (2026-06-14):** **Phase E in progress — E1 (backbone) + E2 (guards) + E3 (parallel sub-states + cross-region guard) + E4 (§5 as an EXPIRE system event) + E5 (@xstate/graph) + E6 (UI wiring — machine as decision oracle). PHASE E COMPLETE. Phase E/F check-in passed → Phase F (async chaos) in progress: F1 (concurrent edit — 409 reconcile) + F2 (out-of-order webhook — guard the ingestion boundary with the §2 rules) + F3 (session expiry mid-transition — 401 routed to an app-level session layer, NOT the claim reducer; re-auth reloads from the server) + F4 (retry/idempotency — a lost RESPONSE is retried but a keyless retry double-fires; idempotency key generated once + deduped server-side) + F5 (offline divergence — optimistic concurrency on a VALUE: version as a transport ETag/If-Match; server refuses a stale write with 409; client reconciles + allows a consented re-based overwrite) + F6 (two-tab — folded into F5 as a catalog note; same version mechanism; MSW can't share a server across tabs). PHASE F COMPLETE. Next: Phase F/G check-in → Phase G (distillation / capstone).** Next.js app scaffolded
-in **`claims/`**: **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
+**Current state (2026-06-15):** **PROJECT COMPLETE.** Phases 0-G are done: domain model, naive
+`useState` async bugs, `useReducer`, manual transition table + ABAC guards, discriminated-union
+model, XState v5 comparison, async-chaos katas, and Phase G distillation. Final reference artifacts:
+`notes/state-kinds-synthesis.md` (capstone), `notes/state-modeling-patterns.md`,
+`notes/impossible-states-catalog.md`, `notes/async-bug-catalog.md`, `notes/xstate-when-not-to.md`,
+and `notes/angular-vs-react-state.md`. Phase G log: `docs/logs/phase-g-distillation.md`. Technical
+verification at close: `pnpm test:unit` -> 83 passed; `pnpm build` -> green; `pnpm test:e2e` printed
+all 11 Playwright tests as `ok` but timed out before clean process exit around the dev-server lifecycle.
+Next steps are cleanup/publishing only, not a new learning phase. App stack in **`claims/`**:
+**Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,
 no `src/` dir, `pnpm@11.3.0` via Corepack. `tsconfig` hardened (`strict` +
 `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`). pnpm's blocked `sharp`/`unrs-resolver`
 build scripts fixed via `allowBuilds` in `claims/pnpm-workspace.yaml` (the gotcha
@@ -251,10 +259,21 @@ After each commit, update the **Current state** line above + the relevant index 
   F6 (two-tab) folded into F5 as a catalog note (same version mechanism; MSW runs per-tab so it can't
   share a server across tabs). 70 unit + 11 e2e green. **PHASE F COMPLETE.** Next: Phase F/G check-in.
 
-## Reference artifact seeds (refined in Phase G)
+## Phase G - Distillation / capstone
+
+- [distillation](logs/phase-g-distillation.md) - **done** - 2026-06-15 - capstone and reference
+  artifacts consolidated. `state-kinds-synthesis.md` is the start-here conclusion; `xstate-when-not-to.md`
+  finished the negative-space analysis; `state-modeling-patterns.md` was promoted to reference; the
+  runnable `claims/examples/review-workflow-phases.ts` worked example was added; `angular-vs-react-state.md`
+  now captures NgRx/NGXS/services/signals/forms/global-state guidance. Verification at close:
+  83 unit green, build green, 11 e2e assertions printed `ok` but the Playwright command timed out before
+  clean dev-server shutdown. **PROJECT COMPLETE.**
+
+## Reference artifacts
 
 - `notes/state-kinds-synthesis.md` - **filled (Phase G)** - 2026-06-15 - CAPSTONE complete, sections
-  1–5: §1 kinds-of-state taxonomy table (incl. session as its own cross-cutting kind) · §2 A→E
+  1–5: §1 kinds-of-state taxonomy table (incl. form/draft, server/canonical, transport/concurrency,
+  and session as distinct kinds; global/shared called out as scope, not a kind) · §2 A→E
   evolution table with the felt pain per rung · §3 decision-tree flowchart + honest XState tipping
   point · §4 what-not-to-mix + a smells→fix table · §5 protecting the invariant (types vs
   encapsulation; which-invariant-which-mechanism). Linked to the runnable TS worked example
@@ -268,7 +287,7 @@ After each commit, update the **Current state** line above + the relevant index 
   delays/whole-entity inactivity → not `after`) + when it DOES pay off + §3 the author's themes
   (.can/schemas/agents/workflows-as-data/Gherkin=FSM) + §4 feature limits (E4 `after` overflow +
   state-scoped). TODO pruned, cross-links added. Empirical claims backed by the E/F build.
-- `notes/impossible-states-catalog.md` - **started** - 2026-06-13 - PRIMARY ARTIFACT created as a
+- `notes/impossible-states-catalog.md` - **reference** - 2026-06-13 - PRIMARY ARTIFACT created as a
   Phase D side-quest. 4 transferable type patterns — #1 variant-carries-required-data, #2
   narrow-an-axis-only-when-invariant, #3 exhaustive `never`, #4 over-constraining-is-a-bug-too — plus
   a **boundary** section (what types must NOT kill: guards #6/#9/self-review, derived rule #4) and a
@@ -280,9 +299,9 @@ After each commit, update the **Current state** line above + the relevant index 
   **implicit-phase-in-nullable-fields** smell, and **conditional/progressive requiredness** (2026-06-15
   from the real-world `getActionsState` discussion). Header flipped SEED→reference; TODO list pruned
   (done items pointered, two non-blocking repros left as future work).
-- `notes/claim-model.md` §4 - added the **roles vs permissions (ABAC)** open decision (settle
-  at the Phase C/D check-in).
-- `notes/async-bug-catalog.md` - **started** - 2026-06-13 - entries **#1 double-fire** (`useRef`
+- `notes/claim-model.md` - **reference** - 2026-06-01 - domain map: primary status graph, parallel
+  sub-states, ABAC decision, temporal rule, and the 10 impossible-state examples that drove Phases C-D.
+- `notes/async-bug-catalog.md` - **reference** - 2026-06-13/15 - entries **#1 double-fire** (`useRef`
   guard), **#2 stuck loading flag** (`finally`), **#3 stale async load race** (`AbortController` /
   active flag; incl. the Next-remount + React-19-silent stack note), **#4 derived drift** (compute,
   don't store), **#5 concurrent edit** (409 conflict → reconcile to server state; optimism vs
