@@ -1,9 +1,8 @@
-# State kinds — synthesis (CAPSTONE SEED, filled in Phase G)
+# State kinds — synthesis (CAPSTONE)
 
-> **Status:** seed, outlined 2026-06-13 (user-requested capstone). The single "conclusion"
-> doc that ties the whole project together: the **kinds** of state, **how they evolve**, **when
-> each pays off**, and **which states to keep separate / never mix**. Fill in Phase G, once E3–F
-> have produced the parallel-states + async-chaos evidence.
+> **Status:** sections 1–5 filled 2026-06-15 (Phase G). The single "conclusion" doc that ties the
+> whole project together: the **kinds** of state, **how they evolve**, **when each pays off**, **which
+> states to keep separate / never mix**, and the thread under all of it — **protecting the invariant**.
 >
 > This is the "start here" overview; it links down into the deeper artifacts rather than
 > repeating them: `claim-model.md` (domain), `impossible-states-catalog.md` (types),
@@ -22,38 +21,75 @@ mixing them:
   fraud_check / user_edit / network) — the "three clocks" (human / system / client). *Parallel
   regions.*
 - **Async / request lifecycle** — the UI's view of a fetch or mutation (loading / success / error).
-  Transient, its own lifecycle. *Invoked/spawned actor*, not a domain state.
-- **Derived / presentation** — computed from the snapshot (`canApprove`, editable, show-error).
+  Transient, its own lifecycle. *Component/reducer state* (or an invoked actor), not a domain state.
+- **Auth / session** — whether there's a valid actor at all (authenticated). A *cross-cutting layer*,
+  orthogonal to the domain machine and the request lifecycle (Phase F3). Distinct from authorization:
+  *authorization* asks "may THIS actor do X"; *session* asks "is anyone logged in".
+- **Derived / presentation** — computed from the snapshot (`canApprove`, editable, required-now).
   *Not state* — a function of the others.
 - **Authorization** — who/what may cause a transition (ABAC guards). An *input* to both the machine
   and the derived layer, not a state itself.
 
-> _(Phase G: one table — kind · question it answers · where it's modeled · example from the app.)_
+| Kind | Question it answers | Modeled as | In this app |
+|---|---|---|---|
+| **Backbone status** | what can happen next? | a machine (table → XState) | `draft → … → closed`; `claim.transitions.ts` / `claim.machine.ts` |
+| **Parallel sub-states** | what's true on each independent axis? | parallel regions | documents · payment · fraud_check; machine `type: 'parallel'` |
+| **Request lifecycle** | what is this fetch/mutation doing? | component/reducer — **not** the domain machine | `loading/approving/error` in `claimDetailReducer.ts` (E6 option B) |
+| **Auth / session** | is there a valid actor at all? | a cross-cutting layer | `SessionProvider`; 401 → re-auth, never the claim reducer (F3 / #7) |
+| **Authorization** | who/what may cause it? | guards / ABAC predicates (an *input*, not a state) | `canApprove` / `canReject` in `claim.guards.ts` |
+| **Derived / presentation** | given the snapshot, what's visible / required / readonly / enabled? | a pure function of the others — **never stored** | `canApprove`, `requiredToAdvance`; compute, don't store (#4) |
 
 ## 2. How they evolve
 
-- **Tooling escalation (the project's A→E arc):** `useState` (A) → `useReducer` + typed events (B) →
-  manual transition table (C) + discriminated unions (D) → XState (E). Each step justified only by
-  pain the previous couldn't hold.
-- **Representation evolution:** optional-field flat record → discriminated union (kills impossible
-  *shapes*); ad-hoc `setX` → events → table → machine (governs *order*).
+The project's **A→E arc** — each rung justified only by pain the previous one couldn't hold:
 
-> _(Phase G: before/after of the SAME feature at each rung; the felt-pain that forced each step.)_
+| Rung | The move | The felt pain that forced it |
+|---|---|---|
+| **A — `useState`** | a separate `useState` per concern (claim, isLoading, isApproving, error…) | double-fire on double-click (#1), stuck loading flag (#2), stale async load (#3), derived state drifting (#4) — scattered booleans, no single source |
+| **B — `useReducer` + typed events** | collapse the booleans into ONE state object + a discriminated **event** union (`APPROVE_REQUESTED/SUCCEEDED/FAILED`) | "several values change together; I want one event to describe one thing that happened" — and the `switch` starts to read like a machine |
+| **C — manual transition table (+ guards)** | encode the `status × event` table by hand + ABAC guards | "I'm hand-rolling a state machine" — illegal transitions must be *blocked*, and the rules deserve one inspectable home (the table doubles as the test matrix) |
+| **D — discriminated unions** | each variant carries exactly its state's data; exhaustive `switch` + `never` | the flat optional-field record made `2^N` impossible *shapes* representable (`approved` with no `approvedAt`) |
+| **E — XState** | port the machine; parallel regions, cross-region guards, temporal events, graph / viz | hand-rolling parallel sub-states + cross-region guards got unwieldy; wanted visualization, simulation, and test-path generation |
+
+Two independent axes evolve here:
+
+- **Representation:** flat optional record → discriminated union — kills impossible *shapes*.
+- **Transition control:** ad-hoc `setX` → events → table → machine — governs *order*.
+
+D is **orthogonal** to A–C/E: you can introduce the union at any rung. (`state-modeling-patterns.md`
+has the before/after per rung.)
 
 ## 3. When each pays off
 
-- **Types (discriminated unions):** the moment an impossible *shape* is representable — kill it at
-  compile time. (`impossible-states-catalog.md`.)
-- **Machine (table → XState):** when illegal *transitions* must be *blocked*, not just discouraged,
-  and the rules deserve to live in one inspectable place.
-- **XState specifically — honest:** a *wash* (even heavier) at pure legality on a single backbone;
-  it pays off with **parallel sub-states + cross-region guards**, history / temporal transitions,
-  spawned actors, and free visualization/simulation. (`xstate-when-not-to.md`.)
-- **Derived-rules layer:** the moment "what's visible / required / readonly" depends on more than the
-  current status (cross-field, permissions).
+```text
+how does this state change?
+│
+├─ a few independent flags, no rules worth naming
+│     └─► useState                                     (rung A)
+│
+├─ several values change together; "one event = one thing happened"
+│     └─► useReducer + typed events                    (rung B)
+│
+├─ illegal transitions must be BLOCKED, and the rules want one inspectable home
+│     └─► manual transition table (+ guards)           (rung C)
+│
+├─ an impossible SHAPE is representable (a field present in the wrong state)
+│     └─► discriminated union + exhaustive switch       (rung D — orthogonal, add anytime)
+│
+└─ parallel sub-states + cross-region guards · history · temporal · spawned actors · want viz/sim
+      └─► XState                                        (rung E)
 
-> _(Phase G: the decision tree from `state-modeling-patterns.md` as a real flowchart with claim
-> examples per node; the E3/F evidence for the XState tipping point.)_
+orthogonal — add the moment "what's visible / required / readonly" depends on more than the status:
+      └─► a derived-rules layer (a pure function)
+```
+
+**The XState tipping point (honest, from the build):** on a *single backbone* at *pure legality*,
+XState is a **wash — even heavier** than the hand table (E1). It starts paying off at **parallel
+sub-states + cross-region guards** (E3: `and(['canApproveAuthority', stateIn({ fraudCheck: 'cleared'
+})])`), and for visualization / simulation / `@xstate/graph` test-path generation (E5). Mind its
+limits too: `after` can't hold long delays and is state-scoped, not whole-entity (E4). And Phase F
+cuts the other way — most async robustness lives in the **layers around** the machine
+(retry/idempotency, concurrency, auth), not inside it. (`xstate-when-not-to.md`.)
 
 ## 4. What NOT to mix — keep these separate
 
@@ -63,18 +99,34 @@ layer instead of being re-derived ad hoc.
 - **The four layers** — transitions (order) · authorization (authority) · derived rules
   (presentation) · binding (glue). Don't let a guard-stuffed reducer become a covert machine, and
   don't ask a machine to answer presentation questions.
-- **Parallel region vs invoked actor vs derived flag** — independent stateful axis with its own
-  events → region; transient/own-lifecycle → actor; computable from the snapshot → derived, not
-  state at all. (Don't model every UI boolean as a parallel region — that re-creates 2^N inside the
-  machine.)
+- **Parallel region vs request actor vs derived flag** — independent stateful axis with its own
+  events → region; transient/own-lifecycle → component/actor; computable from the snapshot → derived,
+  not state at all. (Don't model every UI boolean as a parallel region — that re-creates `2^N` inside
+  the machine.)
 - **Don't store derived state** — it drifts; compute it. (`async-bug-catalog.md` #4.)
 - **State vs history (snapshot vs accumulate)** — decide whether a fact is current-state or
   historical and encode it; don't smuggle history back as an optional field.
   (`state-modeling-patterns.md`.)
-- **UI presentation state ≠ domain machine state** — the request lifecycle (loading/error) and the
-  domain backbone are different machines/owners; keep them apart.
+- **UI/request state ≠ domain machine state** — the request lifecycle (loading/error) and the domain
+  backbone are different owners; keep them apart (E6 option B).
+- **Auth/session ≠ domain state** — a cross-cutting concern; route it to its own layer, recover by
+  reloading from the server (F3 / #7).
 
-> _(Phase G: a short "smells" list — the symptom that says you've mixed two kinds — with the fix.)_
+### Smells — the symptom that says you've mixed two kinds, and the fix
+
+| Smell (the symptom) | What it means | The fix |
+|---|---|---|
+| a `switch`/reducer growing `if`-guards | it wants to be a transition table/machine | lift the rules into a table (rung C) |
+| a stored `canX` that goes out of sync | derived state stored, not computed | compute it from the snapshot (#4) |
+| a function whose half-body decides *which state it's in* (probing nullable fields in order) | the phase is **implicit**, not modeled | discriminated union + a parse boundary (`state-modeling-patterns.md`) |
+| a `sessionExpired` flag in the domain reducer | a cross-cutting auth concern in domain state | route 401 to a session layer; reload from the server (#7) |
+| `approving` / `loading` as a domain machine state | request lifecycle mixed into the domain machine | keep it in the component/reducer; the machine is the decision *oracle* (E6 option B) |
+| every UI boolean as a parallel region | re-creating `2^N` inside the machine | most are *derived* from the snapshot, not state |
+| an optional field whose presence "depends on the status" | a **conditional** invariant left as a plain nullable | encode `status ⟹ required` (variant / CHECK), gate the transition, derive "required now" |
+| tests seeded by hand-writing a DB row into a later state | the fixture bypassed the invariant boundary → false pass/fail | seed via the real transitions, or a CHECK constraint that rejects the impossible seed |
+
+The thread: each smell is **two kinds of state mixed**, or **an invariant left unprotected**. Name the
+kind (§1), put it in its layer (§4), and protect the invariant where every writer passes (§5).
 
 ## 5. Protecting the invariant — the unifying thread
 
@@ -138,12 +190,9 @@ it.)
 > versions of the same move — "don't admit an invalid state." Protect the invariant at the boundary, or
 > pay for it in every reader.**
 
-> _(Phase G: worked both-sides example — the same workflow as a TS discriminated union on the client and a
-> C# aggregate (private setters + transition methods) on the server; show the anemic-bag version's cost for
-> contrast.)_
->
-> **TS side done (runnable):** `claims/examples/review-workflow-phases.ts` (+ `.test.ts`) — a generic
-> approval workflow: phase as a discriminated union, `toReviewPhase` parse boundary (fail-fast on a
-> contract-breaking combo, carries progressively-required fields onto the variant), exhaustive
-> `getReviewCaseActionsState`, and the derived `requiredToAdvance` rule. Type-checks under strict; 13 tests.
-> C# aggregate side + anemic-bag contrast still to write.
+**Worked example (TS side, runnable):** `claims/examples/review-workflow-phases.ts` (+ `.test.ts`) — a
+generic approval workflow: phase as a discriminated union, `toReviewPhase` parse boundary (fail-fast on a
+contract-breaking combo, carries progressively-required fields onto the variant), exhaustive
+`getReviewCaseActionsState`, and the derived `requiredToAdvance` rule. Type-checks under strict; 13 tests.
+(A C# aggregate side + an anemic-bag contrast would round out the both-sides picture, but the principle is
+already shown.)
