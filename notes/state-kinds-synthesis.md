@@ -91,6 +91,33 @@ They are the **same goal at two altitudes**: a type union says "you can't constr
 aggregate says "you can't mutate into it". You don't need both *on the same side* — you need the invariant
 protected *somewhere* on each side.
 
+### Which invariant, which mechanism
+
+Crucially, a discriminated union protects only **one kind** of invariant: the **structural** one — *"this
+state requires this data"* (co-occurrence: `approved ⟹ approvedAt`). It makes each state valid **in
+isolation**. It does **not** protect *ordering* (it won't stop you constructing `approved` directly,
+skipping the sequence), nor *value*, *authority*, or *concurrency* invariants — those depend on runtime data
+the type can't see. Each kind has its own guardian:
+
+| Invariant kind | Example | DU? | Protected by |
+|---|---|---|---|
+| **structural** (state ⟹ its data) | `approved ⟹ approvedAt` | ✅ compile-time | discriminated union (`impossible-states-catalog.md` #1) |
+| **ordering** (which state may follow which) | `approved` only from `under_review` | ❌ | transition table / machine (Phase C/E) |
+| **value** | `amount ≤ approvalLimit` | ❌ | guard (runtime predicate) |
+| **authority** | `actor ≠ claimant` (no self-review) | ❌ | guard / ABAC (§4) |
+| **concurrency** | no write on a stale version | ❌ | version / If-Match (`async-bug-catalog.md` #9) |
+
+This is exactly the layering: **types kill the shape, the machine governs order, guards govern
+value/authority, the version governs staleness.** A union "losing" the ability to enforce `amount ≤ limit`
+isn't a gap in the union — it's a different invariant that belongs to a different layer.
+
+And this is *why encapsulation is the heavier hammer*: a transition method is **runtime + arbitrary code**,
+so one method can protect **several kinds at once** — ordering (`if Status != …`), authority
+(`if actor != …`), and structural (it sets the field cluster + status together). The union protects the
+structural invariant **for free at compile time**; the aggregate protects all four **at runtime**. Use the
+union to make the shape unrepresentable, and the machine/guards/version (or a single encapsulated method) for
+the rest.
+
 **The inverse is the bug we kept hitting.** A flat record of nullable fields with public setters (an
 **anemic domain model**, Fowler) protects the invariant at *neither* level: the type permits the nonsense
 and any code can set the fields. So the invariant survives only by **discipline**, unguarded — and the cost
