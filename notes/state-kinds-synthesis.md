@@ -75,3 +75,42 @@ layer instead of being re-derived ad hoc.
   domain backbone are different machines/owners; keep them apart.
 
 > _(Phase G: a short "smells" list — the symptom that says you've mixed two kinds — with the fix.)_
+
+## 5. Protecting the invariant — the unifying thread
+
+Under every section above is one idea: **don't let an invalid state in.** An *invariant* is a truth that
+must always hold for the thing to be valid (`approved ⟹ approvedAt`; `ownerApproved ⟹ ownerUid ≠ null`).
+The whole project is two ways to protect it, at two levels:
+
+| Level | Principle | Guarantee | In this project |
+|---|---|---|---|
+| **Compile-time** | *Make illegal states unrepresentable* (Minsky, F#/TS) | the state **can't be written** | discriminated unions (`impossible-states-catalog.md`) |
+| **Runtime / OO** | *Encapsulation is the protection of invariants* (Meyer's class invariant + Design by Contract; DDD aggregate; "getters/setters destroy encapsulation" — Seemann) | the state **can't be reached** | private setters + transition methods on an aggregate; guards at every door (#6) |
+
+They are the **same goal at two altitudes**: a type union says "you can't construct it"; an encapsulated
+aggregate says "you can't mutate into it". You don't need both *on the same side* — you need the invariant
+protected *somewhere* on each side.
+
+**The inverse is the bug we kept hitting.** A flat record of nullable fields with public setters (an
+**anemic domain model**, Fowler) protects the invariant at *neither* level: the type permits the nonsense
+and any code can set the fields. So the invariant survives only by **discipline**, unguarded — and the cost
+lands on **every reader**, which must defend against violations ad hoc (the order-dependent "implicit phase"
+`if`-chain in `state-modeling-patterns.md`). *Where the invariant isn't protected at the boundary, you pay
+for it in every consumer.*
+
+**Across the client/server boundary** (Phase F's lesson): protect on *both* sides, by the means each has.
+The **server is the authority** → it protects by **encapsulation** (transition methods, every door guarded —
+UI, webhook, queue, cron — #6) and by being the one that enforces ordering/concurrency (optimistic version,
+#9). The **client** protects by **types** (a discriminated union) or, when the wire shape is a loose DTO it
+doesn't control, by a **parse boundary** that maps DTO → typed phase **once** and **fails fast** on an
+impossible combo — instead of reconstructing the phase in every consumer. (The two sides should also *agree
+on the phase's name*: if the server sends an explicit status discriminant, the client never has to re-derive
+it.)
+
+> One line: **impossible-states (types) and encapsulation (objects) are the compile-time and runtime
+> versions of the same move — "don't admit an invalid state." Protect the invariant at the boundary, or
+> pay for it in every reader.**
+
+> _(Phase G: worked both-sides example — the same workflow as a TS discriminated union on the client and a
+> C# aggregate (private setters + transition methods) on the server; show the anemic-bag version's cost for
+> contrast.)_
