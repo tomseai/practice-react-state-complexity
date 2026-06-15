@@ -141,3 +141,9 @@ it.)
 > _(Phase G: worked both-sides example — the same workflow as a TS discriminated union on the client and a
 > C# aggregate (private setters + transition methods) on the server; show the anemic-bag version's cost for
 > contrast.)_
+>
+> **TS side done (runnable):** `claims/examples/review-workflow-phases.ts` (+ `.test.ts`) — a generic
+> approval workflow: phase as a discriminated union, `toReviewPhase` parse boundary (fail-fast on a
+> contract-breaking combo, carries progressively-required fields onto the variant), exhaustive
+> `getReviewCaseActionsState`, and the derived `requiredToAdvance` rule. Type-checks under strict; 13 tests.
+> C# aggregate side + anemic-bag contrast still to write.
