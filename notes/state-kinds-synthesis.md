@@ -7,7 +7,8 @@
 > This is the "start here" overview; it links down into the deeper artifacts rather than
 > repeating them: `claim-model.md` (domain), `impossible-states-catalog.md` (types),
 > `state-modeling-patterns.md` (layering + decision tree), `async-bug-catalog.md` (async),
-> `xstate-when-not-to.md` (the negative space).
+> `xstate-when-not-to.md` (the negative space), `angular-vs-react-state.md` (the cross-stack
+> ownership view).
 
 ---
 
@@ -228,6 +229,23 @@ doesn't control, by a **parse boundary** that maps DTO → typed phase **once** 
 impossible combo — instead of reconstructing the phase in every consumer. (The two sides should also *agree
 on the phase's name*: if the server sends an explicit status discriminant, the client never has to re-derive
 it.)
+
+**A client store or machine owns UI consistency, not domain truth.** However rigorous the client
+`claimMachine` is, it only guarantees the UI never *offers* an illegal move — it does **not** guarantee the
+claim was *legally* approved, that the actor *may* approve, or that the server doesn't hold a newer version.
+For a domain invariant the client is a **projection / optimistic buffer**, not the owner; the server (and
+below it, the DB) is. Two elegant illusions hide this:
+
+- *"a dispatched action = ownership"* — a `setClaimStatus('approved')` reducer just **records a verdict the
+  caller already made**; the owner decided nothing (it's global mutation with ceremony). `dispatch` is
+  necessary but not sufficient for real ownership.
+- *"a pretty client machine = domain truth"* — the nicer the machine, the more you trust it; but it still
+  only enforces *its own* UI consistency. (Phase F is the proof: the running machine is client-only, the
+  client is a stale snapshot, and authority lives at the server boundary — #5 / #6 / #7.)
+
+So the sharpest version of "who owns the invariant?" is **"which layer is the *last* place this error must
+still be stopped?"** — usually the server, with the DB constraint as the final backstop. (Cross-stack
+treatment in `angular-vs-react-state.md`.)
 
 > One line: **impossible-states (types) and encapsulation (objects) are the compile-time and runtime
 > versions of the same move — "don't admit an invalid state." Protect the invariant at the boundary, or
