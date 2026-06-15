@@ -1,10 +1,12 @@
-# state-modeling-patterns.md — SEED (refined in Phase G)
+# state-modeling-patterns.md — patterns & decision tree (reference)
 
-> **Status:** early seed, captured 2026-06-01. Phase G turns this into the project's
-> decision-tree reference: `useState` vs `useReducer` vs manual machine vs XState — criteria,
-> not rules. This seed records two framings worth keeping before they fade.
+> **Status:** reference artifact (consolidated Phase G, 2026-06-15). Criteria, not rules, for
+> `useState` vs `useReducer` vs manual machine vs XState — plus the layering (transitions /
+> authorization / derived rules / binding), the snapshot-vs-accumulate and conditional-requiredness
+> modeling axes, the implicit-phase smell, and testing-by-layer.
 >
-> Related: `claim-model.md` (the domain), `xstate-when-not-to.md` (the negative space).
+> Related: `state-kinds-synthesis.md` (the start-here synthesis), `claim-model.md` (the domain),
+> `xstate-when-not-to.md` (the negative space), `impossible-states-catalog.md` (the type patterns).
 
 ---
 
@@ -266,15 +268,23 @@ the batch `.can()` projection survives unchanged, but now it reads a phase inste
 > it's implied.** A `getActionsState` is healthy when it answers "*what may I do from this phase?*"; it's
 > a smell when half its body is busy deciding *which phase this even is* from scattered optional fields.
 
-## TODO for Phase G
+## Captured / future work
 
-- [ ] Turn the decision tree into a real flowchart with concrete claim-domain examples per node.
-- [ ] Add before/after: the same feature as scattered `useState` flags vs. layered.
-- [ ] Document the "guard-heavy reducer wants to be a machine" smell with a repro.
-- [x] Document the "implicit phase in nullable fields → derived-actions function" smell (added
-      2026-06-15 from a real-world `getActionsState`-style example; re-expressed generically).
-- [x] Document "conditional / progressive requiredness" (a field required-by-status): accumulate
-      invariant + conditional CHECK constraint + transition gate + derived "required now" rule; the
-      valid-by-construction-seed payoff for testing (added 2026-06-15).
-- [ ] Demonstrate generating the transition-matrix tests from the machine (`@xstate/graph`).
-- [ ] Cross-link the finalized `xstate-when-not-to.md`.
+Done in Phase G:
+
+- [x] Decision tree as a flowchart with examples — lives in `state-kinds-synthesis.md` §3.
+- [x] "Implicit phase in nullable fields → derived-actions function" smell (added 2026-06-15 from a
+      real-world `getActionsState`-style example; re-expressed generically — section above).
+- [x] "Conditional / progressive requiredness" — accumulate invariant + conditional CHECK constraint +
+      transition gate + derived "required now" rule, plus the valid-by-construction-seed testing payoff
+      (added 2026-06-15 — section above).
+- [x] Generate the transition-matrix tests from the machine (`@xstate/graph`) — done in E5
+      (`claims/domain/claim.machine.paths.test.ts`).
+- [x] Cross-link the finalized `xstate-when-not-to.md` (see header).
+
+Open (future, not blocking — the patterns themselves are documented):
+
+- [ ] A literal before/after code snippet: the same feature as scattered `useState` flags vs. the
+      layered version. (The runnable "after" already lives in `claims/examples/review-workflow-phases.ts`.)
+- [ ] A minimal repro test for the "guard-heavy reducer wants to be a machine" smell. (The smell is
+      named in `state-kinds-synthesis.md` §4; a repro would make it concrete.)

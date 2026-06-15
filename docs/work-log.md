@@ -273,11 +273,13 @@ After each commit, update the **Current state** line above + the relevant index 
   narrow-an-axis-only-when-invariant, #3 exhaustive `never`, #4 over-constraining-is-a-bug-too — plus
   a **boundary** section (what types must NOT kill: guards #6/#9/self-review, derived rule #4) and a
   `§6 → discipline → pattern` map. **Preventions written by the user.** Real entries, not a seed.
-- `notes/state-modeling-patterns.md` - **seed** - 2026-06-01 - state-machine ("what next?")
-  vs derived-rules ("what's true now?") distinction, the transitions/authorization/derived/
-  binding layering, escalation decision tree, testing-by-layer, and **"bounded by design =
-  testable"** (transition table = test matrix; bounding the parallel-axis product). Plus (2026-06-13,
-  Phase D) the **snapshot-vs-accumulate** modeling axis. Not the finished artifact.
+- `notes/state-modeling-patterns.md` - **reference (Phase G tidy)** - 2026-06-15 - state-machine
+  ("what next?") vs derived-rules ("what's true now?") distinction, the transitions/authorization/
+  derived/binding layering, escalation decision tree, testing-by-layer, **"bounded by design =
+  testable"** (transition table = test matrix), the **snapshot-vs-accumulate** axis, the
+  **implicit-phase-in-nullable-fields** smell, and **conditional/progressive requiredness** (2026-06-15
+  from the real-world `getActionsState` discussion). Header flipped SEED→reference; TODO list pruned
+  (done items pointered, two non-blocking repros left as future work).
 - `notes/claim-model.md` §4 - added the **roles vs permissions (ABAC)** open decision (settle
   at the Phase C/D check-in).
 - `notes/async-bug-catalog.md` - **started** - 2026-06-13 - entries **#1 double-fire** (`useRef`
