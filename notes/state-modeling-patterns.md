@@ -171,10 +171,67 @@ discriminated union "loses a field you expected to still be there", that's not a
 it's the model asking you to decide whether that fact is *state* (snapshot) or *history*
 (accumulate), and to encode the answer rather than smuggle it back as an optional field.
 
+## Implicit phase in nullable fields → the price is a "derived-actions" function
+
+A very common real-world shape, especially around **multi-step approval workflows** (an item moves
+author → reviewer → second approver → close, each step claiming/approving/rejecting). The record is a
+**flat bag of nullable companion fields** — `reviewerUid?`, `reviewerReviewedAt?`, `reviewerApproved?`,
+`approverUid?`, `approverApproved?`, plus a coarse `statusId`. The **workflow phase is not a field**:
+it is *reconstructed at read time* by probing which combination of those nullables is currently set.
+
+The symptom (and it looks reasonable) is a single pure function:
+
+```
+getActionsState(snapshot, currentActor, access) -> {
+  canEditX, canEditY, ...                    // derived UI rules: what's editable now
+  actions: Action[]                          // legal + authorized actions for THIS actor now
+  perItemActions: Record<id, Action[]>       // the same, per sub-entity
+}
+```
+
+…implemented as a chain of `if (phase-probe) { grant; return }` blocks, deny-by-default at the top.
+**This part is good** — it's a batch `.can()` (our `canPerform` computed for the whole screen at once),
+pure, single-source, deny-by-default, and it cleanly separates *group membership* (a permission bundle:
+"a reviewer may claim this") from *identity match* (`actor.uid === snapshot.reviewerUid`: "you are THE
+assigned reviewer") — exactly the ABAC permission-⊗-attribute split (§4).
+
+The trap is **what it sits on**: an implicit machine encoded in nullable fields. The function has to
+reverse-engineer the phase, and that costs four things — all of them this project's core lessons:
+
+1. **Representable impossible states.** Nothing stops `approverApproved: true` with `approverUid: null`,
+   or `reviewerReviewedAt` set with `reviewerUid: null`, or `statusId = Approved` with `approverReviewedAt
+   = null`. The type permits the nonsense; the function must defensively probe around it.
+   (`impossible-states-catalog.md` #1 — the variant should carry exactly its phase's data.)
+2. **Load-bearing order + silent fall-through.** The `if` blocks must run in a precise order, and any
+   field combination that matches none returns the deny default — indistinguishable from a deliberate
+   "no actions". A reviewer-rejected-but-no-approver case, say, only behaves if an *unencoded* invariant
+   ("rejected ⟹ statusId = Rejected, caught at the top") holds. There is no `assertNever`; nothing is
+   exhaustive.
+3. **Invariants held by the backend, not the types = derived drift at the data layer.** Correctness
+   depends on `statusId` staying in sync with the constellation of timestamps/uids/bools. The moment
+   they diverge, the actions are wrong. (`async-bug-catalog.md` #4 — *compute, don't store* — but now
+   the "stored derived value" is the whole coarse status duplicating what the flags already imply.)
+4. **Legality and authorization fused.** Phase detection (what's possible now) and actor checks (who may)
+   are interleaved in the same blocks, so you can't test "what is this phase" independently of "who is
+   asking".
+
+**The fix is the A→D arc.** Make the **phase a discriminated union** (`{ phase: 'awaiting_review' } |
+{ phase: 'in_review'; reviewerUid } | { phase: 'awaiting_approval'; reviewerUid; reviewerApproved: true }
+| …`) so the function `switch`es on `phase` exhaustively instead of probing six nullables in a fragile
+order; the impossible combinations become unconstructable and the fall-through disappears. A small
+**transition table** then separates *which actions the phase allows* from *which the actor may fire* —
+the batch `.can()` projection survives unchanged, but now it reads a phase instead of guessing one.
+
+> The tell: **if you need a function to figure out *what state you're in*, the state isn't modelled —
+> it's implied.** A `getActionsState` is healthy when it answers "*what may I do from this phase?*"; it's
+> a smell when half its body is busy deciding *which phase this even is* from scattered optional fields.
+
 ## TODO for Phase G
 
 - [ ] Turn the decision tree into a real flowchart with concrete claim-domain examples per node.
 - [ ] Add before/after: the same feature as scattered `useState` flags vs. layered.
 - [ ] Document the "guard-heavy reducer wants to be a machine" smell with a repro.
+- [x] Document the "implicit phase in nullable fields → derived-actions function" smell (added
+      2026-06-15 from a real-world `getActionsState`-style example; re-expressed generically).
 - [ ] Demonstrate generating the transition-matrix tests from the machine (`@xstate/graph`).
 - [ ] Cross-link the finalized `xstate-when-not-to.md`.
