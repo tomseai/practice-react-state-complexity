@@ -171,6 +171,46 @@ discriminated union "loses a field you expected to still be there", that's not a
 it's the model asking you to decide whether that fact is *state* (snapshot) or *history*
 (accumulate), and to encode the answer rather than smuggle it back as an optional field.
 
+## Conditional / progressive requiredness (a field that becomes required by status)
+
+A distinct **third kind of field** in a workflow entity — separate from *system* fields (the transition
+writes them atomically with the status) and *authorization*. These are **user-entered** fields that are
+optional early (`draft`) and **become required at a later status** (e.g. `conclusion` must exist to enter
+`approved`), and stay required thereafter. It wears **two hats**:
+
+1. **Transition precondition** — a guard / value invariant on *entering* the status ("can't `approve`
+   without `conclusion`"). Same shape as `canApprove` requiring `documents = verified`.
+2. **Structural invariant while in (and after) the status** — `status ≥ approved ⟹ conclusion present`,
+   forever after.
+
+It is the **accumulate** case of the snapshot-vs-accumulate axis above: once required, it persists, so the
+later variants carry it as required (a layered intersection). This is a concrete instance where
+*accumulate*, not snapshot, is the right call.
+
+Model it across layers, each doing its own job — and note the same invariant is protected in **two
+independent places** on purpose:
+
+| Concern | Mechanism |
+|---|---|
+| **Structural invariant** (`status ⟹ field present`) | the DU variant carries it as **required** (FE) **+ a conditional CHECK constraint** (DB): `CHECK (status < X OR field IS NOT NULL)` — the relational "make illegal states unrepresentable" (`impossible-states-catalog.md`) |
+| **Transition precondition** (to *enter* the status, field must be set) | the transition **guard** (proc / machine) + the FE "can submit?" derived rule |
+| **"What's required right now"** (so the UI enforces it *before* the transition) | the **derived-rules layer** — a pure function of status; the sibling of `canFieldEdit` |
+
+Two payoffs (both showed up in a real testing problem):
+
+- **Valid-by-construction seeds.** With the conditional CHECK, an entity *cannot* sit in `approved` without
+  `conclusion` — a test fixture (or admin tool, or migration) **physically can't create the impossible
+  state**, so a transition test built on it can't false-pass or false-fail. The invariant lives where
+  *every* writer passes (the schema), not only on the happy-path transition.
+- **Two guards of one invariant cross-check each other.** If the transition gate wrongly lets you in
+  without the field, the CHECK constraint **rejects the commit** — catching the gap in the gate. (And the
+  inverse: the gate gives a friendly error before the DB's blunt one.)
+
+> The tell: an optional field whose presence *"depends on what status we're in"* is a **conditional
+> invariant**, not a plain nullable column. Encode "status ⟹ required" where every writer passes (a CHECK
+> constraint / the variant type), **gate** the transition on it, and expose **"required now?"** as a derived
+> rule — three jobs, three layers, one invariant.
+
 ## Implicit phase in nullable fields → the price is a "derived-actions" function
 
 A very common real-world shape, especially around **multi-step approval workflows** (an item moves
@@ -233,5 +273,8 @@ the batch `.can()` projection survives unchanged, but now it reads a phase inste
 - [ ] Document the "guard-heavy reducer wants to be a machine" smell with a repro.
 - [x] Document the "implicit phase in nullable fields → derived-actions function" smell (added
       2026-06-15 from a real-world `getActionsState`-style example; re-expressed generically).
+- [x] Document "conditional / progressive requiredness" (a field required-by-status): accumulate
+      invariant + conditional CHECK constraint + transition gate + derived "required now" rule; the
+      valid-by-construction-seed payoff for testing (added 2026-06-15).
 - [ ] Demonstrate generating the transition-matrix tests from the machine (`@xstate/graph`).
 - [ ] Cross-link the finalized `xstate-when-not-to.md`.
