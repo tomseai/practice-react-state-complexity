@@ -351,6 +351,7 @@ offline" is an async-transition concern for **Phase F**, not §6.
 - **Phase C** (manual transition table): Section 2's table, encoded by hand + guards (Sec. 4)
   + temporal effects (Sec. 5). The "I'm hand-rolling a state machine" pain lands here.
 - **Phase D** (discriminated unions): kills Section 6's impossible states at compile time.
-- **Phase E** (XState v5): Sections 2–5 become declarative; sub-states (Sec. 3) become
-  parallel states; Section 5 becomes delayed transitions.
+- **Phase E** (XState v5): Sections 2–4 become declarative; sub-states (Sec. 3) become
+  parallel states; Section 5 is represented as a normal system event (`EXPIRE`) fired by an
+  external clock/checker, not as a long in-process delay.
 - **Phase F** (async chaos): stresses the ownership split in Section 3 (three clocks).

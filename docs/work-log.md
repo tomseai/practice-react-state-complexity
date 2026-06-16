@@ -1,12 +1,15 @@
 # Work log - index
 
-**Current state (2026-06-15):** **PROJECT COMPLETE.** Phases 0-G are done: domain model, naive
+**Current state (2026-06-16):** **PROJECT COMPLETE.** Phases 0-G are done: domain model, naive
 `useState` async bugs, `useReducer`, manual transition table + ABAC guards, discriminated-union
 model, XState v5 comparison, async-chaos katas, and Phase G distillation. Final reference artifacts:
 `notes/state-kinds-synthesis.md` (capstone), `notes/state-modeling-patterns.md`,
 `notes/impossible-states-catalog.md`, `notes/async-bug-catalog.md`, `notes/xstate-when-not-to.md`,
 and `notes/angular-vs-react-state.md`. Phase G log: `docs/logs/phase-g-distillation.md`. Technical
-verification at close: `pnpm test:unit` -> 83 passed; `pnpm build` -> green; `pnpm test:e2e` printed
+post-review cleanup applied: `claim-model.md` now treats `EXPIRE` as an external system event rather
+than a long XState delay; `state-modeling-patterns.md` has the final decision-tree heading; and
+`async-bug-catalog.md` links #7/#9 back to the capstone state taxonomy. Technical verification at
+close: `pnpm test:unit` -> 83 passed; `pnpm build` -> green; `pnpm test:e2e` printed
 all 11 Playwright tests as `ok` but timed out before clean process exit around the dev-server lifecycle.
 Next steps are cleanup/publishing only, not a new learning phase. App stack in **`claims/`**:
 **Next.js 16.2.7** (Turbopack default) + **React 19.2.4** + TS 5.9, App Router,

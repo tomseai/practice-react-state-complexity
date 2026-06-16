@@ -91,6 +91,18 @@ client owns UI/session consistency
 - Global/shared is a scope decision, not a separate kind of state: first identify the fact's
   owner and lifetime, then pick component/form/service/store/actor.
 
+## Post-review cleanup (2026-06-16)
+
+GPT Pro review found the docs coherent and self-contained. Applied the concrete cleanup items:
+
+- `notes/claim-model.md`: removed the stale claim that Section 5 becomes long XState delayed
+  transitions; the model now states that `EXPIRE` is a normal system event fired by an external
+  clock/checker.
+- `notes/state-modeling-patterns.md`: promoted the Phase G placeholder heading to the final
+  "Decision tree - escalation ladder" title.
+- `notes/async-bug-catalog.md`: added cross-links back to the capstone taxonomy for auth/session
+  and transport/concurrency metadata.
+
 ## Verification
 
 At the close of the distillation work:

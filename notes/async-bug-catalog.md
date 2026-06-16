@@ -7,6 +7,9 @@
 >
 > Per the project's learning protocol, the **Prevention** line is written by the user in their own
 > words. The rest (symptom, root cause, repro, fix) is drafted by the agent.
+>
+> Related: `state-kinds-synthesis.md` for the state ownership taxonomy behind #7 (auth/session)
+> and #9 (transport/concurrency metadata).
 
 ---
 
@@ -265,6 +268,8 @@
   (an interceptor + an app-level auth boundary), orthogonal to both the domain status machine and the
   request lifecycle; its recovery is a **refetch**, not a resume. (A 403 differs again — "this actor
   never had the right", a permanent denial, not a recoverable lapse.)
+  See also `state-kinds-synthesis.md` §1 and §4: auth/session is a separate state kind, not a claim
+  status or request lifecycle flag.
 - **Prevention:** a cross-cutting concern like auth/session must usually be its own separate layer —
   keep it out of a feature's domain state machine. A 401 is about the actor, not the claim or the
   request, so it goes to a session boundary (re-auth + reload from the server), never into the claim
@@ -334,7 +339,8 @@
 - **Root cause:** the write carried **no base version**, so the server could not tell a fresh write
   from one built on data that had since moved. Distinct from #5 (a stale *transition* — approve on a
   changed claim): this is a stale *value edit*, and the defence lives in the **transport layer**
-  (a version token), not the domain machine.
+  (a version token), not the domain machine. See `state-kinds-synthesis.md` §1 and §4 for the
+  transport/concurrency split.
 - **Fix pattern — optimistic concurrency (ETag / If-Match):**
   ```ts
   // load carries the version as an ETag (a TRANSPORT token, not domain state)

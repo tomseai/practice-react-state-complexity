@@ -61,7 +61,7 @@ This refines the plan's "Types vs Runtime" pair into a clearer layering: types k
 
 ---
 
-## Decision tree (to flesh out in Phase G)
+## Decision tree - escalation ladder
 
 Rough escalation ladder — each step is justified only by pain the previous one couldn't hold:
 
