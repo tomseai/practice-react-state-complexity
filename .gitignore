@@ -3,6 +3,8 @@
 
 # local-only notes (private, never committed)
 hidden/
+.codex/
+chat-history*.md
 
 # dependencies
 node_modules

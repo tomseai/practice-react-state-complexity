@@ -1,27 +1,12 @@
 import type { Claim } from '@/domain/claim.types';
 
-// ╔══════════════════════════════════════════════════════════════════════════╗
-// ║  PHASE B — your seam: model the claim-detail state as ONE object driven by  ║
-// ║  TYPED EVENTS, instead of the scattered useState from Phase A.              ║
-// ╠══════════════════════════════════════════════════════════════════════════╣
-// ║  Phase A held: claim, isLoading, loadError, isApproving, approveError       ║
-// ║  (+ an approveInFlight ref). Here that collapses into one State object and  ║
-// ║  one reducer. The component will stop calling setX(...) and instead         ║
-// ║  `dispatch({ type: 'APPROVE_SUCCEEDED', claim })` etc.                      ║
-// ║                                                                            ║
-// ║  The reducer is PURE: it only maps (state, event) → next state. The async   ║
-// ║  work (fetch) stays in the component; it dispatches events describing what  ║
-// ║  HAPPENED. As you write the switch, notice it starts to read like a state   ║
-// ║  machine — that's the Phase B point (and the bridge to Phase C/E).          ║
-// ║                                                                            ║
-// ║  State + Event below are a DRAFT proposal — your modeling call: rename,     ║
-// ║  split, or merge. Then WRITE THE REDUCER CASES (left as TODO).              ║
-// ╚══════════════════════════════════════════════════════════════════════════╝
+// Phase B result: the claim-detail UI/request state is one object driven by
+// typed events, rather than several scattered useState flags. Async work stays
+// in the component; this reducer is a pure (state, event) -> next-state mapper.
 
 export type ClaimDetailState = {
   claim: Claim | null;
-  // One status instead of separate isLoading / isApproving booleans. (A true
-  // discriminated union over status comes in Phase D — keep it a plain field here.)
+  // One status instead of separate isLoading / isApproving booleans.
   status: 'loading' | 'loaded' | 'approving' | 'saving' | 'error';
   loadError: string | null;
   approveError: string | null;
@@ -33,8 +18,8 @@ export type ClaimDetailState = {
   saveError: string | null;
 };
 
-// DRAFT event vocabulary — confirm / refine. Each event is something that
-// HAPPENED (past tense for results, *_REQUESTED for user intent).
+// Each event describes either a user intent (*_REQUESTED) or an observed result
+// from the async boundary (past-tense *_SUCCEEDED / *_FAILED / *_CONFLICT).
 export type ClaimDetailEvent =
   | { type: 'LOAD_STARTED' }
   | { type: 'LOAD_SUCCEEDED'; claim: Claim; version: number }

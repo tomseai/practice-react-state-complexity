@@ -1,49 +1,84 @@
 # practice-react-state-complexity
 
-A learning project: an **Insurance Claim Review Console** built to train *state modeling* —
-what states are possible, who owns transitions, and how async chaos is contained.
+A learning project for state modeling in React: an Insurance Claim Review Console that makes
+invalid states, transition ownership, and async boundary failures concrete.
 
-This is the state-modeling sister project to `practice-react-performance` (render cost) and
-`practice-react-ui-systems` (interaction correctness). Different question: not "how much
-render work?" or "does the UI behave under pressure?", but **"which nonsensical states can I
-kill with the type model, and which need runtime transition management?"**
+This is the state-modeling project in a small trilogy:
 
-The domain is deliberately not tickets: an insurance claim has a real primary status machine
-(`draft → submitted → triage → under_review → approved → paid → closed`, plus `rejected`,
-`needs_info`, `reopened`) and several parallel sub-states (documents, payment, fraud check,
-edit, network). That structure *forces* state-modeling thinking — impossible states like
-`approved` with no `approvedAt`, or `paid` while `draft`, are the central problem.
+- `practice-react-performance` - render cost
+- `practice-react-ui-systems` - interaction correctness
+- `practice-react-state-complexity` - state space, invariants, and transitions
 
-## Approach
+The core question is not "which state library should I use?" It is:
 
-Felt-pain ramp, one phase at a time:
+> Which invalid states can the model make impossible, and which invariants need runtime ownership?
 
-- **Phase 0** — domain model on paper (`notes/claim-model.md`): states, transitions, roles,
-  time rules, impossible states.
-- **Phase A** — naive `useState`, one async bug.
-- **Phase B** — `useReducer` + typed events.
-- **Phase C** — manual transition table (the "I'm hand-rolling a state machine" breakthrough).
-- **Phase D** — discriminated unions: make impossible states unrepresentable at compile time.
-- **Phase E** — XState v5 + Stately Studio.
-- **Phase F** — async chaos (races, retries, rollbacks, conflicts, expiry) via MSW + Playwright.
-- **Phase G** — distillation into permanent reference docs.
+## Start Here
 
-Source of truth: [`project-react-state.md`](project-react-state.md). Progress: [`docs/work-log.md`](docs/work-log.md).
+- `notes/state-kinds-synthesis.md` - capstone synthesis and state taxonomy
+- `notes/state-modeling-patterns.md` - modeling decision tree and practical patterns
+- `notes/impossible-states-catalog.md` - discriminated-union and boundary patterns
+- `notes/async-bug-catalog.md` - async, retry, conflict, expiry, and concurrency bugs
+- `notes/xstate-when-not-to.md` - where XState helps and where it does not
+- `notes/angular-vs-react-state.md` - cross-stack translation to Angular, NgRx, NGXS, services, and signals
 
-## Stack
+The canonical project plan is `docs/project-plan.md`; the final project log is `docs/work-log.md`.
 
-Next.js (App Router) + React 19 + TypeScript (strict) · discriminated unions + exhaustive
-switch · XState v5 · react-hook-form + Zod · TanStack Query (server- vs domain-state
-contrast) · Playwright · MSW · SQLite + Drizzle + Auth.js. Package manager: **pnpm**.
+## What The App Demonstrates
 
-## Primary artifacts (the long-term value)
+The domain is deliberately not a toy counter. An insurance claim has:
 
-The code can be archived after the project; these reference docs outlive it:
+- a backbone status workflow (`draft`, `submitted`, `triage`, `under_review`, `approved`, `paid`,
+  `closed`, plus rejection/reopen paths);
+- parallel sub-states such as documents, payment, fraud check, edit state, and network state;
+- actor/permission guards;
+- runtime boundary failures: duplicate clicks, stuck loading flags, stale async results, 409 conflict,
+  out-of-order webhook events, 401 session expiry, idempotent retry, and stale value edits.
 
-- `notes/impossible-states-catalog.md`
-- `notes/state-modeling-patterns.md`
-- `notes/async-bug-catalog.md`
-- `notes/xstate-when-not-to.md`
-- `notes/angular-vs-react-state.md`
+The project moves through a felt-pain ramp:
 
-Not a production application. A learning vehicle.
+1. naive `useState`;
+2. `useReducer` with typed events;
+3. a manual transition table;
+4. discriminated unions for impossible shapes;
+5. XState v5 for parallel regions and graph-based tests;
+6. async chaos around the machine;
+7. a final synthesis of the state ownership rules.
+
+## Implemented Stack
+
+- Next.js 16 App Router
+- React 19
+- TypeScript with strict flags
+- XState v5
+- MSW for mocked server boundaries
+- Vitest for unit/model tests
+- Playwright for e2e async failure repros
+- pnpm
+
+## Run It
+
+```bash
+cd claims
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3000`.
+
+Useful checks:
+
+```bash
+cd claims
+pnpm test:unit
+pnpm build
+pnpm test:e2e
+```
+
+Note: on this Windows environment, the e2e assertions passed in the final project run, but the
+Playwright-managed dev server sometimes timed out during process shutdown.
+
+## Status
+
+Project complete. This is not a production insurance application; it is a worked learning artifact
+about explicit state, invariant ownership, testable state spaces, and authority boundaries.

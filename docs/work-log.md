@@ -5,7 +5,10 @@
 model, XState v5 comparison, async-chaos katas, and Phase G distillation. Final reference artifacts:
 `notes/state-kinds-synthesis.md` (capstone), `notes/state-modeling-patterns.md`,
 `notes/impossible-states-catalog.md`, `notes/async-bug-catalog.md`, `notes/xstate-when-not-to.md`,
-and `notes/angular-vs-react-state.md`. Phase G log: `docs/logs/phase-g-distillation.md`. Technical
+and `notes/angular-vs-react-state.md`. Phase G log: `docs/logs/phase-g-distillation.md`; public
+readiness cleanup log: `docs/logs/public-prep.md`. Public-facing polish applied: root README and
+`claims/README.md` now describe the final implemented project, `.gitignore` protects local Codex/chat
+exports, and stale in-code kata instructions were replaced with final-state comments. Technical
 post-review cleanup applied: `claim-model.md` now treats `EXPIRE` as an external system event rather
 than a long XState delay; `state-modeling-patterns.md` has the final decision-tree heading; and
 `async-bug-catalog.md` links #7/#9 back to the capstone state taxonomy. Technical verification at
@@ -271,6 +274,13 @@ After each commit, update the **Current state** line above + the relevant index 
   now captures NgRx/NGXS/services/signals/forms/global-state guidance. Verification at close:
   83 unit green, build green, 11 e2e assertions printed `ok` but the Playwright command timed out before
   clean dev-server shutdown. **PROJECT COMPLETE.**
+
+## Public readiness cleanup
+
+- [public-prep](logs/public-prep.md) - **done** - 2026-06-16 - root README and `claims/README.md`
+  rewritten for public readers, `.gitignore` protects `.codex/` and `chat-history*.md`, stale
+  in-code kata instructions removed from current source comments, unit tests and production build
+  re-verified.
 
 ## Reference artifacts
 

@@ -1,21 +1,9 @@
 import type { ClaimStatus } from './claim.types';
 
-// ╔══════════════════════════════════════════════════════════════════════════╗
-// ║  PHASE C — the heart: the primary-status transition table, BY HAND.         ║
-// ╠══════════════════════════════════════════════════════════════════════════╣
-// ║  This is the §2 status × event matrix from notes/claim-model.md encoded as  ║
-// ║  data. It is the DOMAIN state machine (which status may follow which, under ║
-// ║  which event) — a different layer from the component's UI/async reducer     ║
-// ║  (LOAD_*/APPROVE_*) you built in Phase B.                                    ║
-// ║                                                                            ║
-// ║  This layer answers ONLY "is this event legal from this status, and what    ║
-// ║  status does it lead to?" — it is authorization-agnostic. WHO may fire it   ║
-// ║  (ABAC: permission + attributes) is the next layer: claim.guards.ts.        ║
-// ║                                                                            ║
-// ║  As you fill this in, the realization the project is after lands: you are   ║
-// ║  hand-rolling a state machine. Phase E ports it to XState; the point is to  ║
-// ║  feel why first.                                                            ║
-// ╚══════════════════════════════════════════════════════════════════════════╝
+// Phase C result: the primary-status transition table from notes/claim-model.md
+// encoded as data. This is the domain state machine: which event is legal from
+// which status, and what status it leads to. Authorization is a separate layer
+// in claim.guards.ts.
 
 // Backbone events (notes/claim-model.md §2).
 export type ClaimEventType =
@@ -30,13 +18,9 @@ export type ClaimEventType =
   | 'CLOSE'
   | 'REOPEN';
 
-// For each status: the legal events and the status each leads to. A MISSING
-// entry means the transition is illegal (a `-` cell in the §2 table) — we model
-// illegality by absence, not by a runtime `if`.
-//
-// USER SEAM (Phase C): fill every row from notes/claim-model.md §2. `draft` is
-// done as the pattern; encode the other nine. (Remember the resolved decisions:
-// reopened re-enters at under_review; MARK_PAID is the webhook on approved.)
+// For each status: the legal events and the status each leads to. A missing
+// entry means the transition is illegal; illegality is modeled by absence, not
+// by an ad hoc runtime branch.
 export const TRANSITIONS: Record<
   ClaimStatus,
   Partial<Record<ClaimEventType, ClaimStatus>>
